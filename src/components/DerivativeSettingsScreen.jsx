@@ -6,6 +6,7 @@ import { loadSubtypeDerivatives, loadSubtypeDerivativeCounts, saveSubtypeDerivat
 import {
   derivativeListKey,
   derivativeUnit,
+  derivativeEnergyUnit,
   usesSubtypeDerivatives,
   draftFromDerivative,
   emptyDraft,
@@ -19,7 +20,7 @@ import {
 import { moveInOrder, normalizeItemName } from "../data/customLists.js";
 
 // DataBase > Paramétrages : les dérivés de chaque sous-catégorie de produits (Whisky Coca, Mazout…). Une liste par sous-catégorie, avec pour chaque dérivé son
-// énergie seul (kcal/100ml), sa part dans le verre (en %, le reste du verre est le produit) et le volume du verre par défaut. Les trois valeurs sont obligatoires.
+// énergie seul (kcal/100ml, ou kcal/100g pour un snack), sa part dans le verre (en %, le reste du verre est le produit) et le volume du verre par défaut. Les trois valeurs sont obligatoires.
 // La fiche d'un produit ne fait que cocher les dérivés de SA sous-catégorie (et, rarement, adapter les valeurs pour ce produit).
 // Les catégories et sous-catégories pas encore passées à ce système (voir SUBTYPE_DERIVATIVE_SUBTYPES) sont affichées grisées.
 
@@ -302,7 +303,7 @@ export function DerivativeSettingsScreen() {
           <div style={{ display: "grid", gridTemplateColumns: cols, alignItems: "end", gap: "10px", padding: "8px 12px", background: PANEL }}>
             <span />
             <span style={cellHead}>Nom du dérivé</span>
-            <span style={{ ...cellHead, textAlign: "right" }}>Énergie du dérivé seul (kcal/100ml)</span>
+            <span style={{ ...cellHead, textAlign: "right" }}>Énergie du dérivé seul ({derivativeEnergyUnit(type)})</span>
             <span style={{ ...cellHead, textAlign: "right" }}>Part du dérivé dans le verre (%)</span>
             <span style={{ ...cellHead, textAlign: "right" }}>Reste : le produit (%)</span>
             <span style={{ ...cellHead, textAlign: "right" }}>Volume du verre ({unit})</span>
@@ -519,7 +520,7 @@ function CopyPanel({ category, subtype, counts, saved, unit, disabled, onCopied,
                   <input type="checkbox" disabled={dup || disabled} checked={checked.has(d.code)} onChange={() => toggle(d.code)} />
                   <span style={{ fontWeight: 600, minWidth: "160px" }}>{d.fr}</span>
                   <span style={{ fontSize: "12px", color: MUTED }}>
-                    {fmt(d.kcal)} kcal/100ml · {fmt(d.share)} % · {fmt(d.volume)} {unit}
+                    {fmt(d.kcal)} {derivativeEnergyUnit(category.type)} · {fmt(d.share)} % · {fmt(d.volume)} {unit}
                   </span>
                   {dup && <span style={{ fontSize: "11.5px", color: AMBER }}>déjà présent</span>}
                 </label>

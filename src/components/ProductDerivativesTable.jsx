@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { loadSubtypeDerivatives, describeDerivativeError } from "../data/derivativeSettingsDb.js";
-import { derivativeUnit, isDerivativeComplete, mixedKcalPer100ml, numberToText } from "../data/derivativeSettings.js";
+import { derivativeUnit, derivativeEnergyUnit, isDerivativeComplete, mixedKcalPer100ml, numberToText } from "../data/derivativeSettings.js";
 import { orderForProduct, moveSelectedInOrder } from "../data/customLists.js";
 
 // Fiche produit (spiritueux pour l'instant) : les dérivés de la SOUS-CATÉGORIE du produit, réglés dans DataBase > Paramétrages. Ici on coche ceux que ce
@@ -84,7 +84,7 @@ export function ProductDerivativesTable({ type, subtype, productKcal, selected, 
         <div style={{ display: "grid", gridTemplateColumns: cols, alignItems: "end", gap: "10px", padding: "7px 12px", background: "#16273D", fontSize: "12px", fontWeight: 700, color: "#8792A6" }}>
           <span />
           <span>Dérivé</span>
-          <span style={{ textAlign: "right" }}>Énergie du verre ({type === "snacks" ? "kcal/100g" : "kcal/100ml"})</span>
+          <span style={{ textAlign: "right" }}>Énergie du verre ({derivativeEnergyUnit(type)})</span>
           <span style={{ textAlign: "right" }}>Volume du verre ({unit})</span>
           <span />
           <span />
@@ -100,7 +100,7 @@ export function ProductDerivativesTable({ type, subtype, productKcal, selected, 
           const mixed = mixedKcalPer100ml(productKcal, d.kcal, d.share);
           const mixedText = mixed == null ? "" : numberToText(Math.round(mixed * 10) / 10);
           const volumeText = d.volume == null ? "" : numberToText(d.volume);
-          const detail = isDerivativeComplete(d) ? `${numberToText(d.kcal)} kcal/100ml, ${numberToText(d.share)} % du verre` : "À compléter dans Paramétrages";
+          const detail = isDerivativeComplete(d) ? `${numberToText(d.kcal)} ${derivativeEnergyUnit(type)}, ${numberToText(d.share)} % du verre` : "À compléter dans Paramétrages";
           return (
             <div key={d.code} style={{ display: "grid", gridTemplateColumns: cols, alignItems: "center", gap: "10px", padding: "9px 12px", borderTop: "1px solid #28405C", background: checked ? "rgba(57,255,102,0.08)" : "none" }}>
               <input type="checkbox" checked={checked} onChange={() => onToggle(d.code)} aria-label={d.fr} />
@@ -118,7 +118,7 @@ export function ProductDerivativesTable({ type, subtype, productKcal, selected, 
                     inputMode="decimal"
                     value={kcalOverrides.values?.[d.code] ?? ""}
                     onChange={(e) => kcalOverrides.onChange(d.code, e.target.value)}
-                    aria-label={`Énergie du verre (kcal/100ml) : ${d.fr}`}
+                    aria-label={`Énergie du verre (${derivativeEnergyUnit(type)}) : ${d.fr}`}
                     style={inputStyle}
                   />
                   <span style={{ display: "block", fontSize: "11px", color: "#8792A6", textAlign: "right", marginTop: "2px" }}>sous-catégorie : {mixedText || "—"}</span>

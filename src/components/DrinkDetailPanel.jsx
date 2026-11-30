@@ -19,7 +19,7 @@ import { FlavorNotesPicker } from "./FlavorNotesPicker.jsx";
 import { FlatListField } from "./FlatListField.jsx";
 import { ProductDerivativesTable } from "./ProductDerivativesTable.jsx";
 import { loadSubtypeDerivatives } from "../data/derivativeSettingsDb.js";
-import { usesSubtypeDerivatives } from "../data/derivativeSettings.js";
+import { usesSubtypeDerivatives, derivativeUnit } from "../data/derivativeSettings.js";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
 import { GroupedListField } from "./GroupedListField.jsx";
 import { derivativeVolumesToForm, derivativeVolumesToSave, derivativeKcalToForm, derivativeKcalToSave, FOOD_PAIRING_LIST, OCCASION_LIST, GLASS_LIST, CHARACTERISTIC_LIST, SOFT_CHARACTERISTIC_LIST, COCKTAIL_CHARACTERISTIC_LIST, HOT_CHARACTERISTIC_LIST, SNACK_CHARACTERISTIC_LIST, SOFT_STYLE_LISTS, HOT_STYLE_LISTS, COCKTAIL_STYLE_LISTS, WINE_STYLE_LISTS, SPIRIT_STYLE_LISTS, orderGroups } from "../data/customLists.js";
@@ -474,7 +474,7 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
   const comingSoonTitle = isHot ? HOT_COMING_SOON_TITLE : isCocktail ? COCKTAIL_COMING_SOON_TITLE : isSnack ? SNACK_COMING_SOON_TITLE : SOFT_COMING_SOON_TITLE;
   const isBeer = form.beverageSubtype === "biere";
   // Dérivés du produit : ceux de la SOUS-CATÉGORIE du produit, réglés dans DataBase > Paramétrages ; la fiche ne fait que les cocher. Bières, cidres et poirés,
-  // spiritueux, thés et infusions (voir SUBTYPE_DERIVATIVE_SUBTYPES) ; pas encore les autres catégories.
+  // spiritueux, thés et infusions, vins, snacks chauds (voir SUBTYPE_DERIVATIVE_SUBTYPES) ; pas encore les autres catégories.
   const hasDerivatives = usesSubtypeDerivatives(form.type, form.beverageSubtype);
   // Les codes de la liste de la sous-catégorie, une fois lue par le tableau (null avant), pour compter les dérivés vraiment activés.
   const [derivativeListCodes, setDerivativeListCodes] = useState(null);
@@ -624,12 +624,12 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
         ...(isSoft ? { characteristics: softCharacteristics, glutenFree: softCharacteristics.includes("gluten_free"), bio: softCharacteristics.includes("bio") } : {}),
         ...(isCocktail ? { characteristics: cocktailCharacteristics, glutenFree: cocktailCharacteristics.includes("gluten_free"), bio: cocktailCharacteristics.includes("bio") } : {}),
         ...(isHot ? { characteristics: hotCharacteristics, glutenFree: hotCharacteristics.includes("gluten_free"), bio: hotCharacteristics.includes("bio") } : {}),
-        // Thés et infusions : les dérivés cochés (ceux de la sous-catégorie), et l'énergie et le volume propres à ce produit de ceux qui en ont une. Interrupteur sur OFF,
-        // ou autre boisson chaude (café…) → aucun dérivé enregistré.
-        ...(isHot
+        // Thés, infusions et snacks chauds : les dérivés cochés (ceux de la sous-catégorie), et l'énergie et le volume (ou le poids, en grammes) propres à ce produit de ceux qui en ont une.
+        // Interrupteur sur OFF, ou autre boisson chaude (café…) ou autre snack → aucun dérivé enregistré.
+        ...(isHot || isSnack
           ? {
               derivatives: hasDerivatives && form.derivativesOn ? keepDerivatives(form.derivatives) : [],
-              derivativeVolumes: hasDerivatives && form.derivativesOn ? derivativeVolumesToSave(keepDerivatives(form.derivatives), form.derivativeVolumes).volumes || {} : {},
+              derivativeVolumes: hasDerivatives && form.derivativesOn ? derivativeVolumesToSave(keepDerivatives(form.derivatives), form.derivativeVolumes, undefined, derivativeUnit(form.type)).volumes || {} : {},
               derivativeKcal: hasDerivatives && form.derivativesOn ? derivativeKcalToSave(keepDerivatives(form.derivatives), form.derivativeKcal).kcal || {} : {},
             }
           : {}),
@@ -668,7 +668,7 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
       derivatives: hasDerivatives && form.derivativesOn ? keepDerivatives(form.derivatives) : [],
       // Le volume du verre adapté pour CE produit, pour les seuls dérivés cochés qui en ont un (la saisie a déjà été vérifiée à l'enregistrement) ;
       // interrupteur sur OFF ou dérivé décoché → son volume est effacé. Sans valeur adaptée, c'est le volume de la sous-catégorie (Paramétrages) qui compte.
-      derivativeVolumes: hasDerivatives && form.derivativesOn ? derivativeVolumesToSave(keepDerivatives(form.derivatives), form.derivativeVolumes).volumes || {} : {},
+      derivativeVolumes: hasDerivatives && form.derivativesOn ? derivativeVolumesToSave(keepDerivatives(form.derivatives), form.derivativeVolumes, undefined, derivativeUnit(form.type)).volumes || {} : {},
       // Bières, cidres, poirés, spiritueux, thés et infusions : l'énergie propre à ce produit des seuls dérivés cochés qui en ont une (déjà vérifiée à l'enregistrement) ;
       // interrupteur sur OFF ou dérivé décoché → son énergie est effacée.
       derivativeKcal: hasDerivatives && form.derivativesOn ? derivativeKcalToSave(keepDerivatives(form.derivatives), form.derivativeKcal).kcal || {} : {},
@@ -829,7 +829,7 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
     const derivativeNameOf = (code) => allowedDerivatives?.get(code) || code;
     // Volumes adaptés pour ce produit : un volume refusé (négatif, trop grand, pas un nombre) arrête l'enregistrement, avec le nom du dérivé.
     if (hasDerivatives && form.derivativesOn) {
-      const check = derivativeVolumesToSave(keepDerivatives(form.derivatives), form.derivativeVolumes, derivativeNameOf);
+      const check = derivativeVolumesToSave(keepDerivatives(form.derivatives), form.derivativeVolumes, derivativeNameOf, derivativeUnit(form.type));
       if (check.error) {
         alert("Volume d'un dérivé : " + check.error);
         return;
