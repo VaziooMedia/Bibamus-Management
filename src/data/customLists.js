@@ -1318,24 +1318,26 @@ export function validateItemFields(list, name, groupTitle, custom, exceptCode = 
   return null;
 }
 
-// Volume du verre d'un dérivé de spiritueux (liste avec `volume`) : saisie facultative en cl, pour UN produit et UN dérivé coché. Rend { value }
-// (nombre, ou null si vide = le verre garde le volume du produit) ou { error } (message).
+// Volume du verre d'un dérivé (liste avec `volume`) : saisie facultative, pour UN produit et UN dérivé coché, en cl (100 au plus) ou en grammes pour un snack (1000 au plus).
+// Rend { value } (nombre, ou null si vide = le verre garde le volume du produit) ou { error } (message).
 export const MAX_DERIVATIVE_VOLUME_CL = 100;
-export function parseDerivativeVolume(raw) {
+export const MAX_DERIVATIVE_VOLUME_G = 1000;
+export function parseDerivativeVolume(raw, unit = "cl") {
   const text = String(raw ?? "").trim().replace(",", ".");
   if (text === "") return { value: null };
   const n = Number(text);
-  if (!Number.isFinite(n) || n <= 0) return { error: "Le volume doit être un nombre positif (en cl)." };
-  if (n > MAX_DERIVATIVE_VOLUME_CL) return { error: `Le volume semble trop grand (${MAX_DERIVATIVE_VOLUME_CL} cl au maximum).` };
+  const max = unit === "g" ? MAX_DERIVATIVE_VOLUME_G : MAX_DERIVATIVE_VOLUME_CL;
+  if (!Number.isFinite(n) || n <= 0) return { error: `Le volume doit être un nombre positif (en ${unit}).` };
+  if (n > max) return { error: `Le volume semble trop grand (${max} ${unit} au maximum).` };
   return { value: n };
 }
 
-// Les volumes à enregistrer pour un produit : { code: cl } pour les seuls dérivés cochés qui ont un volume saisi. `raw` = { code: texte saisi }.
-// Rend { volumes } ou { error } (le premier volume refusé, avec le nom du dérivé si `nameOf(code)` le donne).
-export function derivativeVolumesToSave(checkedCodes, raw, nameOf = (code) => code) {
+// Les volumes à enregistrer pour un produit : { code: volume } pour les seuls dérivés cochés qui ont un volume saisi (cl, ou grammes pour un snack : `unit`).
+// `raw` = { code: texte saisi }. Rend { volumes } ou { error } (le premier volume refusé, avec le nom du dérivé si `nameOf(code)` le donne).
+export function derivativeVolumesToSave(checkedCodes, raw, nameOf = (code) => code, unit = "cl") {
   const volumes = {};
   for (const code of checkedCodes || []) {
-    const res = parseDerivativeVolume(raw?.[code]);
+    const res = parseDerivativeVolume(raw?.[code], unit);
     if (res.error) return { error: `${nameOf(code)} : ${res.error}` };
     if (res.value != null) volumes[code] = res.value;
   }

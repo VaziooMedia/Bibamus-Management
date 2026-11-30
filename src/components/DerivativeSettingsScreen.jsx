@@ -6,6 +6,8 @@ import { loadSubtypeDerivatives, loadSubtypeDerivativeCounts, saveSubtypeDerivat
 import {
   derivativeListKey,
   derivativeUnit,
+  servingWords,
+  derivativeEnergyUnit,
   usesSubtypeDerivatives,
   draftFromDerivative,
   emptyDraft,
@@ -19,7 +21,7 @@ import {
 import { moveInOrder, normalizeItemName } from "../data/customLists.js";
 
 // DataBase > Paramétrages : les dérivés de chaque sous-catégorie de produits (Whisky Coca, Mazout…). Une liste par sous-catégorie, avec pour chaque dérivé son
-// énergie seul (kcal/100ml), sa part dans le verre (en %, le reste du verre est le produit) et le volume du verre par défaut. Les trois valeurs sont obligatoires.
+// énergie seul (kcal/100ml, ou kcal/100g pour un snack), sa part dans le verre (en %, le reste du verre est le produit) et le volume du verre par défaut. Les trois valeurs sont obligatoires.
 // La fiche d'un produit ne fait que cocher les dérivés de SA sous-catégorie (et, rarement, adapter les valeurs pour ce produit).
 // Les catégories et sous-catégories pas encore passées à ce système (voir SUBTYPE_DERIVATIVE_SUBTYPES) sont affichées grisées.
 
@@ -72,6 +74,7 @@ export function DerivativeSettingsScreen() {
   const [subtype, setSubtype] = useState(SPIRIT_SUBTYPES[0].code);
   const category = CATEGORIES.find((c) => c.type === type);
   const unit = derivativeUnit(type);
+  const w = servingWords(type);
 
   const [counts, setCounts] = useState({});
   const [saved, setSaved] = useState(null); // null = lecture en cours
@@ -221,9 +224,9 @@ export function DerivativeSettingsScreen() {
       <p style={{ fontSize: "13px", color: MUTED, margin: "10px 0 18px", maxWidth: "760px", lineHeight: 1.5 }}>
         Dérivés des produits : une liste par sous-catégorie.
         <br />
-        Règle ici l'énergie du dérivé seul, sa part dans le verre et le volume du verre par défaut.
+        Règle ici l'énergie du dérivé seul, sa part {w.inThe} et le volume {w.ofThe} par défaut.
         <br />
-        L'énergie du verre se calcule au prorata : part du dérivé × énergie du dérivé, plus le reste du verre × énergie du produit.
+        L'énergie {w.ofThe} se calcule au prorata : part du dérivé × énergie du dérivé, plus le reste {w.ofThe} × énergie du produit.
         <br />
         La fiche d'un produit ne fait que cocher les dérivés de sa sous-catégorie.
       </p>
@@ -302,10 +305,10 @@ export function DerivativeSettingsScreen() {
           <div style={{ display: "grid", gridTemplateColumns: cols, alignItems: "end", gap: "10px", padding: "8px 12px", background: PANEL }}>
             <span />
             <span style={cellHead}>Nom du dérivé</span>
-            <span style={{ ...cellHead, textAlign: "right" }}>Énergie du dérivé seul (kcal/100ml)</span>
-            <span style={{ ...cellHead, textAlign: "right" }}>Part du dérivé dans le verre (%)</span>
+            <span style={{ ...cellHead, textAlign: "right" }}>Énergie du dérivé seul ({derivativeEnergyUnit(type)})</span>
+            <span style={{ ...cellHead, textAlign: "right" }}>Part du dérivé {w.inThe} (%)</span>
             <span style={{ ...cellHead, textAlign: "right" }}>Reste : le produit (%)</span>
-            <span style={{ ...cellHead, textAlign: "right" }}>Volume du verre ({unit})</span>
+            <span style={{ ...cellHead, textAlign: "right" }}>Volume {w.ofThe} ({unit})</span>
             <span />
           </div>
           {saved === null && <p style={{ fontSize: "12.5px", color: MUTED, margin: 0, padding: "10px 12px", borderTop: `1px solid ${BORDER}` }}>Chargement…</p>}
@@ -353,7 +356,7 @@ export function DerivativeSettingsScreen() {
                   <span style={{ fontSize: "13px", fontWeight: 600, color: MUTED, textAlign: "right" }} aria-label={`Part du produit ${index + 1}`}>
                     {rest === "" ? "—" : rest}
                   </span>
-                  <input type="text" inputMode="decimal" value={d.volume} onChange={(e) => patchDraft(d.key, { volume: e.target.value })} aria-label={`Volume du verre ${index + 1}`} style={inputStyle(!!problems.volume, "right")} />
+                  <input type="text" inputMode="decimal" value={d.volume} onChange={(e) => patchDraft(d.key, { volume: e.target.value })} aria-label={`Volume ${w.ofThe} ${index + 1}`} style={inputStyle(!!problems.volume, "right")} />
                   <button type="button" onClick={() => askDelete(r)} aria-label={`Supprimer le dérivé ${d.name || index + 1}`} title="Supprimer" style={{ ...smallButton(false), color: RED, borderColor: BORDER }}>
                     ✕
                   </button>
@@ -385,9 +388,9 @@ export function DerivativeSettingsScreen() {
       </div>
 
       <p style={{ fontSize: "11.5px", color: MUTED, margin: "8px 0 0", maxWidth: "760px", lineHeight: 1.5 }}>
-        Part du dérivé : ce que le dérivé représente dans le verre, le reste est le produit.
+        Part du dérivé : ce que le dérivé représente {w.inThe}, le reste est le produit.
         <br />
-        Volume du verre : le volume proposé par défaut ; si la personne le change, les parts sont gardées.
+        Volume {w.ofThe} : le volume proposé par défaut ; si la personne le change, les parts sont gardées.
         <br />
         Les trois valeurs sont obligatoires.
       </p>
@@ -519,7 +522,7 @@ function CopyPanel({ category, subtype, counts, saved, unit, disabled, onCopied,
                   <input type="checkbox" disabled={dup || disabled} checked={checked.has(d.code)} onChange={() => toggle(d.code)} />
                   <span style={{ fontWeight: 600, minWidth: "160px" }}>{d.fr}</span>
                   <span style={{ fontSize: "12px", color: MUTED }}>
-                    {fmt(d.kcal)} kcal/100ml · {fmt(d.share)} % · {fmt(d.volume)} {unit}
+                    {fmt(d.kcal)} {derivativeEnergyUnit(category.type)} · {fmt(d.share)} % · {fmt(d.volume)} {unit}
                   </span>
                   {dup && <span style={{ fontSize: "11.5px", color: AMBER }}>déjà présent</span>}
                 </label>

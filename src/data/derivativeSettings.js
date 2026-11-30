@@ -13,12 +13,15 @@ export const derivativeListKey = (subtype) => `${DERIVATIVE_LIST_PREFIX}${subtyp
 export const derivativeCodePrefix = (subtype) => `perso_${subtype}_`;
 
 // Les types de produits dont les dérivés se règlent déjà par sous-catégorie, avec les sous-catégories concernées (null = toutes celles du type). Les autres types
-// (vins, softs et eaux, snacks, café et autres boissons chaudes) n'ont pas encore de dérivés : ils passent à ce système l'un après l'autre.
-//   spiritueux (16 sous-catégories) : livraison 1 ; bières, cidres et poirés, thés et infusions : livraison 2.
+// (softs et eaux, café et autres boissons chaudes) n'ont pas encore de dérivés : ils passent à ce système au fur et à mesure du besoin.
+//   spiritueux (16 sous-catégories) : livraison 1 ; bières, cidres et poirés, thés et infusions : livraison 2 ;
+//   vins (vin et vin effervescent : le kir) et snacks chauds (les sauces d'une boulette) : livraison 3, décidée par Mehdi le 2026-11-30.
 export const SUBTYPE_DERIVATIVE_SUBTYPES = {
   spiritueux: null,
   bieres_cidres: null,
   boissons_chaudes: ["the", "infusion"],
+  vins_bulles: null,
+  snacks: ["snacks_chauds"],
 };
 // `subtype` omis : le TYPE a-t-il au moins une sous-catégorie à dérivés ? Sinon : cette sous-catégorie-là en a-t-elle ?
 export const usesSubtypeDerivatives = (type, subtype) => {
@@ -27,8 +30,14 @@ export const usesSubtypeDerivatives = (type, subtype) => {
   return subtype === undefined || subtypes === null || subtypes.includes(subtype);
 };
 
-// Le volume du verre se compte en grammes pour les snacks, en cl pour le reste.
+// Le volume du verre se compte en grammes pour les snacks, en cl pour le reste ; l'énergie est alors par 100 g (kcal/100g) et non par 100 ml.
 export const derivativeUnit = (type) => (type === "snacks" ? "g" : "cl");
+export const derivativeEnergyUnit = (type) => (type === "snacks" ? "kcal/100g" : "kcal/100ml");
+// Les mots de l'écran : un snack se sert en « portion », une boisson en « verre ».
+export const servingWords = (type) =>
+  type === "snacks"
+    ? { ofThe: "de la portion", inThe: "dans la portion" }
+    : { ofThe: "du verre", inThe: "dans le verre" };
 
 // ---------- Saisies ----------
 export const MAX_DERIVATIVE_DEFAULT_VOLUME = 1000;
@@ -85,10 +94,10 @@ export function readDraft(draft, unit = "cl") {
   else if (kcal.value == null) problems.kcal = "Saisis l'énergie du dérivé.";
   const share = parseShare(draft.share);
   if (share.error) problems.share = share.error;
-  else if (share.value == null) problems.share = "Saisis la part du dérivé dans le verre.";
+  else if (share.value == null) problems.share = `Saisis la part du dérivé ${servingWords(unit === "g" ? "snacks" : null).inThe}.`;
   const volume = parseDefaultVolume(draft.volume, unit);
   if (volume.error) problems.volume = volume.error;
-  else if (volume.value == null) problems.volume = "Saisis le volume du verre.";
+  else if (volume.value == null) problems.volume = `Saisis le volume ${servingWords(unit === "g" ? "snacks" : null).ofThe}.`;
   return { name, kcal: kcal.value ?? null, share: share.value ?? null, volume: volume.value ?? null, problems };
 }
 
