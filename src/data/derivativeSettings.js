@@ -2,9 +2,11 @@ import { applyOrder, normalizeItemName, itemCodeFromName, MAX_ITEM_NAME_LENGTH, 
 
 // ---------- Dérivés PAR SOUS-CATÉGORIE (décidé le 2026-11-27) ----------
 // Chaque sous-catégorie de produits (Whisky, Vodka, Bière…) a SA liste de dérivés, réglée dans « DataBase > Paramétrages » (pas sur la fiche produit).
-// Un dérivé a trois valeurs obligatoires : son énergie seul (kcal/100ml), sa part dans le verre (en %, le reste du verre étant le produit) et le volume du
-// verre par défaut (cl ; grammes pour les snacks). Table custom_list_items, list_key « derivative_<code de la sous-catégorie> » (colonnes kcal_per_100ml,
-// derivative_share_pct, derivative_volume) ; l'ordre des dérivés est dans custom_list_order, même clé.
+// Un dérivé a deux valeurs obligatoires : son énergie seul (kcal/100ml) et sa part dans le verre (en %, le reste du verre étant le produit) ; le volume du
+// verre (cl ; grammes pour les snacks) est FACULTATIF (décidé le 2026-12-01) : rempli, il remplace le volume du produit quand le dérivé est choisi (utile pour un
+// spiritueux : 4 cl de vodka + Red Bull = un verre de 20 cl) ; vide, le verre garde le volume choisi par la personne (bières, thés, vins, snacks). L'énergie du verre ne
+// dépend pas du volume. Table custom_list_items, list_key « derivative_<code de la sous-catégorie> » (colonnes kcal_per_100ml, derivative_share_pct,
+// derivative_volume) ; l'ordre des dérivés est dans custom_list_order, même clé.
 // L'énergie du verre se calcule au prorata : part × énergie du dérivé + (100 % − part) × énergie du produit (l'application Bibamus fait le même calcul).
 
 export const DERIVATIVE_LIST_PREFIX = "derivative_";
@@ -74,8 +76,8 @@ export const derivativeFromRow = (r) => ({
   volume: typeof r.derivative_volume === "number" ? r.derivative_volume : null,
 });
 
-// Un dérivé est complet quand ses trois valeurs sont là (sinon l'application garde l'énergie et le volume du produit).
-export const isDerivativeComplete = (d) => d.kcal != null && d.share != null && d.volume != null;
+// Un dérivé est complet quand son énergie et sa part sont là (le volume est facultatif) ; sinon l'application garde l'énergie du produit.
+export const isDerivativeComplete = (d) => d.kcal != null && d.share != null;
 
 // Le brouillon d'une ligne du tableau (textes saisis) pour un dérivé enregistré ; `code` null = ligne nouvelle, pas encore enregistrée.
 export const draftFromDerivative = (d) => ({ code: d.code, name: d.fr, kcal: numberToText(d.kcal), share: numberToText(d.share), volume: numberToText(d.volume) });
@@ -97,7 +99,6 @@ export function readDraft(draft, unit = "cl") {
   else if (share.value == null) problems.share = `Saisis la part du dérivé ${servingWords(unit === "g" ? "snacks" : null).inThe}.`;
   const volume = parseDefaultVolume(draft.volume, unit);
   if (volume.error) problems.volume = volume.error;
-  else if (volume.value == null) problems.volume = `Saisis le volume ${servingWords(unit === "g" ? "snacks" : null).ofThe}.`;
   return { name, kcal: kcal.value ?? null, share: share.value ?? null, volume: volume.value ?? null, problems };
 }
 

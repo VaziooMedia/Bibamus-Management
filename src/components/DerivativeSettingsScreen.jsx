@@ -21,7 +21,7 @@ import {
 import { moveInOrder, normalizeItemName } from "../data/customLists.js";
 
 // DataBase > Paramétrages : les dérivés de chaque sous-catégorie de produits (Whisky Coca, Mazout…). Une liste par sous-catégorie, avec pour chaque dérivé son
-// énergie seul (kcal/100ml, ou kcal/100g pour un snack), sa part dans le verre (en %, le reste du verre est le produit) et le volume du verre par défaut. Les trois valeurs sont obligatoires.
+// énergie seul (kcal/100ml, ou kcal/100g pour un snack), sa part dans le verre (en %, le reste du verre est le produit) et, facultatif, le volume du verre. L'énergie et la part sont obligatoires.
 // La fiche d'un produit ne fait que cocher les dérivés de SA sous-catégorie (et, rarement, adapter les valeurs pour ce produit).
 // Les catégories et sous-catégories pas encore passées à ce système (voir SUBTYPE_DERIVATIVE_SUBTYPES) sont affichées grisées.
 
@@ -224,7 +224,7 @@ export function DerivativeSettingsScreen() {
       <p style={{ fontSize: "13px", color: MUTED, margin: "10px 0 18px", maxWidth: "760px", lineHeight: 1.5 }}>
         Dérivés des produits : une liste par sous-catégorie.
         <br />
-        Règle ici l'énergie du dérivé seul, sa part {w.inThe} et le volume {w.ofThe} par défaut.
+        Règle ici l'énergie du dérivé seul, sa part {w.inThe} et, si besoin, le volume {w.ofThe}.
         <br />
         L'énergie {w.ofThe} se calcule au prorata : part du dérivé × énergie du dérivé, plus le reste {w.ofThe} × énergie du produit.
         <br />
@@ -308,7 +308,7 @@ export function DerivativeSettingsScreen() {
             <span style={{ ...cellHead, textAlign: "right" }}>Énergie du dérivé seul ({derivativeEnergyUnit(type)})</span>
             <span style={{ ...cellHead, textAlign: "right" }}>Part du dérivé {w.inThe} (%)</span>
             <span style={{ ...cellHead, textAlign: "right" }}>Reste : le produit (%)</span>
-            <span style={{ ...cellHead, textAlign: "right" }}>Volume {w.ofThe} ({unit})</span>
+            <span style={{ ...cellHead, textAlign: "right" }}>Volume {w.ofThe} ({unit}), facultatif</span>
             <span />
           </div>
           {saved === null && <p style={{ fontSize: "12.5px", color: MUTED, margin: 0, padding: "10px 12px", borderTop: `1px solid ${BORDER}` }}>Chargement…</p>}
@@ -390,9 +390,9 @@ export function DerivativeSettingsScreen() {
       <p style={{ fontSize: "11.5px", color: MUTED, margin: "8px 0 0", maxWidth: "760px", lineHeight: 1.5 }}>
         Part du dérivé : ce que le dérivé représente {w.inThe}, le reste est le produit.
         <br />
-        Volume {w.ofThe} : le volume proposé par défaut ; si la personne le change, les parts sont gardées.
+        Volume {w.ofThe}, facultatif : rempli, il remplace le volume du produit quand le dérivé est choisi (utile pour un spiritueux : 4 cl de vodka avec un soda font un verre de 20 cl) ; vide, le verre garde le volume choisi par la personne. Si elle le change, les parts sont gardées.
         <br />
-        Les trois valeurs sont obligatoires.
+        L'énergie et la part sont obligatoires.
       </p>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", marginTop: "14px" }}>
@@ -522,7 +522,7 @@ function CopyPanel({ category, subtype, counts, saved, unit, disabled, onCopied,
                   <input type="checkbox" disabled={dup || disabled} checked={checked.has(d.code)} onChange={() => toggle(d.code)} />
                   <span style={{ fontWeight: 600, minWidth: "160px" }}>{d.fr}</span>
                   <span style={{ fontSize: "12px", color: MUTED }}>
-                    {fmt(d.kcal)} {derivativeEnergyUnit(category.type)} · {fmt(d.share)} % · {fmt(d.volume)} {unit}
+                    {fmt(d.kcal)} {derivativeEnergyUnit(category.type)} · {fmt(d.share)} % · {d.volume == null ? "sans volume" : `${fmt(d.volume)} ${unit}`}
                   </span>
                   {dup && <span style={{ fontSize: "11.5px", color: AMBER }}>déjà présent</span>}
                 </label>
