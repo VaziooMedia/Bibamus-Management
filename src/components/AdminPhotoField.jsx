@@ -1,12 +1,13 @@
 import React, { useState, useRef } from "react";
 
-export function AdminPhotoField({ label, photoUrl, aspect = "square", onUpload, onDelete, uploading }) {
+// `ratio` (facultatif, ex. "3 / 1") : le cadre prend exactement ces proportions au lieu d'une hauteur fixe, pour que l'aperçu montre ce que l'app montrera.
+export function AdminPhotoField({ label, photoUrl, aspect = "square", ratio, onUpload, onDelete, uploading }) {
   const inputRef = useRef(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   // L'aperçu local ne sert que pendant l'envoi. Ensuite on montre l'image réellement enregistrée : si l'envoi échoue, l'ancienne image (ou le cadre vide) revient ;
   // si l'image est retirée avec ✕, le cadre se vide.
   const displayUrl = uploading ? previewUrl || photoUrl : photoUrl;
-  const height = aspect === "banner" ? "140px" : "160px";
+  const height = ratio ? undefined : aspect === "banner" ? "140px" : "160px";
   const width = aspect === "banner" ? "100%" : "160px";
 
   const handleChange = (e) => {
@@ -24,6 +25,7 @@ export function AdminPhotoField({ label, photoUrl, aspect = "square", onUpload, 
         style={{
           width,
           height,
+          aspectRatio: ratio,
           borderRadius: "10px",
           border: "2px solid #28405C",
           background: displayUrl ? `#16273D url(${displayUrl}) center/cover no-repeat` : "#16273D",
