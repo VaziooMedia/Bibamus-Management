@@ -3,6 +3,8 @@ import { PageTitle } from "./PageTitle.jsx";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
 import { normalizeSearchText } from "../utils.js";
 import { SimpleListField } from "./SimpleListField.jsx";
+import { AddressAutocomplete } from "./AddressAutocomplete.jsx";
+import { COUNTRY_ISO_CODES } from "../constants.js";
 import { EVENT_CATEGORY_LIST, itemLabelResolver } from "../data/customLists.js";
 import { loadCustomListItems } from "../data/sharedDirectories.js";
 import {
@@ -11,6 +13,8 @@ import {
   eventEndMs,
   eventStatus,
   venueProblem,
+  eventPlaceLines,
+  knownPlacePosition,
   toBrusselsInput,
   fromBrusselsInput,
   formatEventDay,
@@ -31,7 +35,10 @@ import {
 } from "../data/events.js";
 
 // Database → Événements : les concerts et soirées DJ affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
-// Chaque événement est lié à un lieu de la base ; il est dans la table `events_directory` (voir bibamus-web/docs/DATABASE.md, « BibaCal »).
+// Chaque événement est dans un lieu de BibAtlas OU à « un autre endroit » (un carnaval dans une ville, un marché de Noël…), jamais les deux ;
+// il est dans la table `events_directory` (voir bibamus-web/docs/DATABASE.md, « BibaCal »).
+
+const GEOAPIFY_CONFIGURED = !!(typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_GEOAPIFY_API_KEY);
 
 const CARD = "#16273D";
 const BORDER = "#28405C";
@@ -52,7 +59,8 @@ const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderR
 const linkButton = { background: "none", border: "none", color: CYAN, fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 
 // `with_hours` : l'interrupteur « Avec des heures » ; sans heures, `day_mode` (day, evening, day_evening) et les jours `first_day` / `last_day` remplacent le début et la fin.
-const EMPTY_FORM = { title: "", categories: [], venue_id: "", description: "", starts_at: "", ends_at: "", with_hours: true, day_mode: "day", first_day: "", last_day: "", link_url: "", visible: true };
+// `place_mode` : « venue » (un lieu de BibAtlas, `venue_id`) ou « place » (un autre endroit : `place_name` = nom ou lieu-dit facultatif, rue et numéro facultatifs, code postal facultatif, commune obligatoire).
+const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", description: "", starts_at: "", ends_at: "", with_hours: true, day_mode: "day", first_day: "", last_day: "", link_url: "", visible: true };
 
 function formFromEvent(e) {
   const hours = eventHasHours(e);
@@ -60,7 +68,13 @@ function formFromEvent(e) {
   return {
     title: e.title || "",
     categories: Array.isArray(e.categories) ? [...e.categories] : [],
+    place_mode: e.venue_id ? "venue" : "place",
     venue_id: e.venue_id || "",
+    place_name: e.place_name || "",
+    place_street: e.place_street || "",
+    place_street_number: e.place_street_number || "",
+    place_postal_code: e.place_postal_code || "",
+    place_city: e.place_city || "",
     description: e.description || "",
     starts_at: toBrusselsInput(e.starts_at),
     ends_at: toBrusselsInput(e.ends_at),
@@ -108,6 +122,82 @@ function Field({ label, hint, children }) {
 }
 
 const venueLine = (v) => [v.city, v.address].filter(Boolean).join(" · ");
+
+// Deux choix côte à côte (même style que « Période » dans la liste).
+function Segmented({ value, options, onChange, label }) {
+  return (
+    <div role="radiogroup" aria-label={label} style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden", maxWidth: "100%", flexWrap: "wrap" }}>
+      {options.map((o) => {
+        const selected = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(o.value)}
+            style={{ border: "none", padding: "8px 14px", fontWeight: 700, fontSize: "12.5px", cursor: selected ? "default" : "pointer", background: selected ? GREEN : "transparent", color: selected ? BG : INK }}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const PLACE_MODES = [
+  { value: "venue", label: "Lieu de BibAtlas" },
+  { value: "place", label: "Autre endroit" },
+];
+
+const smallLabel = { display: "block", fontSize: "12px", color: MUTED, fontWeight: 600, marginBottom: "4px" };
+
+// Un autre endroit : nom ou lieu-dit (facultatif), code postal, commune (obligatoire), rue et numéro (facultatifs). Pays : Belgique.
+// La position est calculée à l'enregistrement : l'adresse exacte quand une rue est donnée, sinon le centre de la commune.
+function PlaceFields({ f, set }) {
+  return (
+    <div data-place-fields>
+      <div style={{ marginBottom: "12px" }}>
+        <label style={smallLabel}>Nom ou lieu-dit (facultatif)</label>
+        <input value={f.place_name} onChange={(e) => set({ place_name: e.target.value })} style={inputStyle} aria-label="Nom ou lieu-dit" />
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "12px", marginBottom: "12px" }}>
+        {GEOAPIFY_CONFIGURED ? (
+          <AddressAutocomplete
+            postalCode={f.place_postal_code}
+            city={f.place_city}
+            countryIsoCode={COUNTRY_ISO_CODES.belgique}
+            onPostalCodeChange={(v) => set({ place_postal_code: v })}
+            onCityChange={(v) => set({ place_city: v })}
+            cityLabel="Commune *"
+          />
+        ) : (
+          <>
+            <div>
+              <label style={smallLabel}>Code postal</label>
+              <input value={f.place_postal_code} onChange={(e) => set({ place_postal_code: e.target.value })} style={inputStyle} aria-label="Code postal" />
+            </div>
+            <div>
+              <label style={smallLabel}>Commune *</label>
+              <input value={f.place_city} onChange={(e) => set({ place_city: e.target.value })} style={inputStyle} aria-label="Commune" />
+            </div>
+          </>
+        )}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 80px", gap: "12px" }}>
+        <div>
+          <label style={smallLabel}>Rue</label>
+          <input value={f.place_street} onChange={(e) => set({ place_street: e.target.value })} style={inputStyle} aria-label="Rue" />
+        </div>
+        <div>
+          <label style={smallLabel}>N°</label>
+          <input value={f.place_street_number} onChange={(e) => set({ place_street_number: e.target.value })} style={inputStyle} aria-label="Numéro" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Choix du lieu : une recherche par nom ou commune (12 résultats au plus) ; une fois choisi, le lieu s'affiche dans une carte avec « Changer ».
 function VenuePicker({ venue, onPick }) {
@@ -246,9 +336,17 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
     }
     setSaving(true);
     setError(null);
+    // Un autre endroit : la position déjà enregistrée est gardée tant que l'adresse n'a pas changé, sinon elle est recalculée à l'enregistrement.
+    const place =
+      f.place_mode === "place"
+        ? (() => {
+            const p = { name: f.place_name, street: f.place_street, street_number: f.place_street_number, postal_code: f.place_postal_code, city: f.place_city };
+            return { ...p, ...(knownPlacePosition(event, p) || { lat: null, lng: null }) };
+          })()
+        : null;
     const result = await saveEvent(
       event ? event.id : null,
-      { ...f, starts_at: startIso, ends_at: endIso, time_mode: timeMode, status: f.visible ? "published" : "hidden" },
+      { ...f, venue_id: f.place_mode === "venue" ? f.venue_id : "", place, starts_at: startIso, ends_at: endIso, time_mode: timeMode, status: f.visible ? "published" : "hidden" },
       myUserId || null
     );
     setSaving(false);
@@ -288,8 +386,12 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
           <SimpleListField list={EVENT_CATEGORY_LIST} selected={f.categories} onToggle={toggleCategory} onAdded={addCategory} onDeleted={removeCategory} onSelectedReorder={(codes) => set({ categories: codes })} />
         </Field>
 
-        <Field label="Lieu *" hint={venue ? null : "Tape le nom du lieu (ou sa commune), puis choisis-le dans la liste."}>
-          <VenuePicker venue={venue} onPick={pickVenue} />
+        <Field
+          label="Lieu *"
+          hint={f.place_mode === "place" ? "Sans rue, l'événement est placé au centre de la commune." : venue ? null : "Tape le nom du lieu (ou sa commune), puis choisis-le dans la liste."}
+        >
+          <Segmented value={f.place_mode} options={PLACE_MODES} onChange={(v) => set({ place_mode: v })} label="Type de lieu" />
+          <div style={{ marginTop: "10px" }}>{f.place_mode === "place" ? <PlaceFields f={f} set={set} /> : <VenuePicker venue={venue} onPick={pickVenue} />}</div>
         </Field>
 
         <div style={{ marginBottom: "16px" }}>
@@ -375,7 +477,7 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
           {!f.visible && <p style={{ fontSize: "11.5px", color: AMBER, margin: "7px 0 0" }}>Masqué : l'événement n'apparaît pas dans BibaCal.</p>}
         </div>
 
-        {error && <p role="alert" style={{ fontSize: "12.5px", color: RED, margin: "0 0 12px" }}>{error}</p>}
+        {error && <p role="alert" style={{ fontSize: "12.5px", color: RED, margin: "0 0 12px", whiteSpace: "pre-line" }}>{error}</p>}
 
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
           <button onClick={submit} disabled={saving} style={{ ...primaryButton, opacity: saving ? 0.6 : 1 }}>
@@ -469,7 +571,7 @@ export function EventsScreen({ myUserId }) {
   const q = normalizeSearchText(search.trim());
   const shown = (events || [])
     .filter((e) => (filter === "all" ? true : filter === "upcoming" ? eventEndMs(e) > now : eventEndMs(e) <= now))
-    .filter((e) => !q || normalizeSearchText([e.title, e.venue && e.venue.name, e.venue && e.venue.city].filter(Boolean).join(" ")).includes(q))
+    .filter((e) => !q || normalizeSearchText([e.title, e.venue && e.venue.name, e.venue && e.venue.city, e.place_name, e.place_city, e.place_street].filter(Boolean).join(" ")).includes(q))
     .sort((a, b) => (filter === "upcoming" ? new Date(a.starts_at) - new Date(b.starts_at) : new Date(b.starts_at) - new Date(a.starts_at)));
 
   const emptyText = q
@@ -486,7 +588,7 @@ export function EventsScreen({ myUserId }) {
       <p style={{ fontSize: "12.5px", color: MUTED, margin: "8px 0 22px" }}>
         Concerts, soirées DJ, soupers… affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
         <br />
-        Un événement apparaît dans l'app s'il est visible, dans un lieu visible et placé sur la carte, et pas encore terminé.
+        Un événement apparaît dans l'app s'il est visible, dans un lieu visible et placé sur la carte (ou à un autre endroit), et pas encore terminé.
       </p>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "14px", maxWidth: "1100px" }}>
@@ -539,7 +641,8 @@ export function EventsScreen({ myUserId }) {
             </div>
             {shown.map((e) => {
               const when = whenLines(e);
-              const problem = e.status !== "hidden" ? venueProblem(e.venue) : null;
+              const where = eventPlaceLines(e);
+              const problem = e.status !== "hidden" && e.venue_id ? venueProblem(e.venue) : null;
               return (
                 <div
                   key={e.id}
@@ -560,8 +663,8 @@ export function EventsScreen({ myUserId }) {
                     )}
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: "13px", color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.venue ? e.venue.name : "—"}</div>
-                    {e.venue && e.venue.city && <div style={{ fontSize: "12px", color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.venue.city}</div>}
+                    <div data-event-where style={{ fontSize: "13px", color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.name || "—"}</div>
+                    {where.city && <div style={{ fontSize: "12px", color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.city}</div>}
                     {problem && (
                       <div data-venue-problem title={problem} style={{ fontSize: "11.5px", color: AMBER, fontWeight: 600 }}>
                         Pas visible dans l'app (lieu)
