@@ -17,6 +17,8 @@ import {
   deleteBrandListItem,
   countShopsWithListItem,
   deleteShopListItem,
+  countEventsWithListItem,
+  deleteEventListItem,
   countDrinksWithSoftStyle,
   deleteSoftStyle,
   countDrinksWithWineStyle,
@@ -40,12 +42,13 @@ import {
   saveCustomListOrder,
 } from "../data/sharedDirectories.js";
 
-// Où une liste compte et supprime ses éléments : dans les lieux, dans les producteurs, dans les marques, dans les softs, dans les vins, dans les spiritueux, dans les boissons chaudes, dans les cocktails / mocktails, dans les caractéristiques des softs, dans les caractéristiques des cocktails / mocktails, dans les caractéristiques des boissons chaudes, dans les caractéristiques des snacks, dans les dérivés des bières, ou (par défaut) dans les produits.
+// Où une liste compte et supprime ses éléments : dans les lieux, dans les producteurs, dans les marques, dans les shops, dans les événements, dans les softs, dans les vins, dans les spiritueux, dans les boissons chaudes, dans les cocktails / mocktails, dans les caractéristiques des softs, dans les caractéristiques des cocktails / mocktails, dans les caractéristiques des boissons chaudes, dans les caractéristiques des snacks, dans les dérivés des bières, ou (par défaut) dans les produits.
 const SOURCES = {
   venues: { count: countVenuesWithListItem, remove: deleteVenueListItem },
   producers: { count: countProducersWithListItem, remove: deleteProducerListItem },
   brands: { count: countBrandsWithListItem, remove: deleteBrandListItem },
   shops: { count: countShopsWithListItem, remove: deleteShopListItem },
+  events: { count: countEventsWithListItem, remove: deleteEventListItem },
   soft_styles: { count: countDrinksWithSoftStyle, remove: deleteSoftStyle },
   wine_styles: { count: countDrinksWithWineStyle, remove: deleteWineStyle },
   spirit_styles: { count: countDrinksWithSpiritStyle, remove: deleteSpiritStyle },

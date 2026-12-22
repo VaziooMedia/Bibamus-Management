@@ -482,6 +482,12 @@ M 418 169 L 410 176 L 406 186 L 406 194 L 412 211 L 415 216 L 419 229 L 422 234 
           <path d="M5 5l14 14M19 5L5 19" strokeLinecap="round" />
         </svg>
       );
+    case "plus":
+      return (
+        <svg {...common}>
+          <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+        </svg>
+      );
     case "bottle":
       return (
         <svg width={Math.round(size * (1254 / 1254))} height={size} viewBox="0 0 1254 1254" fill="none">

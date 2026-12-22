@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from "react";
 import { PageTitle } from "./PageTitle.jsx";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
 import { normalizeSearchText } from "../utils.js";
+import { SimpleListField } from "./SimpleListField.jsx";
+import { EVENT_CATEGORY_LIST, itemLabelResolver } from "../data/customLists.js";
+import { loadCustomListItems } from "../data/sharedDirectories.js";
 import {
-  EVENT_CATEGORIES,
   EVENT_STATUSES,
-  eventCategoryLabel,
+  eventCategoriesText,
   eventEndMs,
   eventStatus,
   venueProblem,
@@ -43,11 +45,11 @@ const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", 
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const linkButton = { background: "none", border: "none", color: CYAN, fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 
-const EMPTY_FORM = { title: "", category: "", venue_id: "", description: "", starts_at: "", ends_at: "", link_url: "", visible: true };
+const EMPTY_FORM = { title: "", categories: [], venue_id: "", description: "", starts_at: "", ends_at: "", link_url: "", visible: true };
 
 const formFromEvent = (e) => ({
   title: e.title || "",
-  category: e.category || "",
+  categories: Array.isArray(e.categories) ? [...e.categories] : [],
   venue_id: e.venue_id || "",
   description: e.description || "",
   starts_at: toBrusselsInput(e.starts_at),
@@ -80,7 +82,7 @@ function Field({ label, hint, children }) {
     <div style={{ marginBottom: "16px" }}>
       <label style={{ fontSize: "12.5px", color: MUTED, marginBottom: "6px", display: "block", fontWeight: 600 }}>{label}</label>
       {children}
-      {hint && <p style={{ fontSize: "11.5px", color: MUTED, margin: "5px 0 0" }}>{hint}</p>}
+      {hint && <p style={{ fontSize: "11.5px", color: MUTED, margin: "5px 0 0", whiteSpace: "pre-line" }}>{hint}</p>}
     </div>
   );
 }
@@ -169,11 +171,14 @@ function VenuePicker({ venue, onPick }) {
 function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   const initial = event ? formFromEvent(event) : EMPTY_FORM;
   const [f, setF] = useState(initial);
+  // Ce que la fiche contenait à l'ouverture, pour savoir s'il y a des modifications à enregistrer. Une catégorie supprimée depuis la liste est déjà retirée de
+  // l'événement en base : elle sort aussi de ce point de départ, sinon on demanderait d'enregistrer ce qui l'est déjà.
+  const [baseline, setBaseline] = useState(initial);
   const [venue, setVenue] = useState(event ? event.venue : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
-  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  const dirty = JSON.stringify(f) !== JSON.stringify(baseline);
 
   const close = () => {
     if (dirty && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
@@ -185,8 +190,13 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
     set({ venue_id: v ? v.id : "" });
   };
 
-  // La catégorie d'un événement existant peut ne plus être dans la liste : on la garde visible plutôt que de l'effacer.
-  const categoryOptions = f.category && !EVENT_CATEGORIES.some((c) => c.value === f.category) ? [...EVENT_CATEGORIES, { value: f.category, label: f.category }] : EVENT_CATEGORIES;
+  // Catégories : cocher / décocher, ajout (l'élément créé est coché), suppression (retiré de l'événement) et flèches (ordre PROPRE à l'événement : la première est la principale).
+  const toggleCategory = (code) => setF((prev) => ({ ...prev, categories: prev.categories.includes(code) ? prev.categories.filter((c) => c !== code) : [...prev.categories, code] }));
+  const addCategory = (item) => setF((prev) => ({ ...prev, categories: prev.categories.includes(item.code) ? prev.categories : [...prev.categories, item.code] }));
+  const removeCategory = (code) => {
+    setF((prev) => ({ ...prev, categories: prev.categories.filter((c) => c !== code) }));
+    setBaseline((prev) => ({ ...prev, categories: prev.categories.filter((c) => c !== code) }));
+  };
 
   const startIso = fromBrusselsInput(f.starts_at);
   const endIso = fromBrusselsInput(f.ends_at);
@@ -235,15 +245,8 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
           <input value={f.title} onChange={(e) => set({ title: e.target.value })} style={inputStyle} aria-label="Titre" />
         </Field>
 
-        <Field label="Catégorie *">
-          <select value={f.category} onChange={(e) => set({ category: e.target.value })} style={{ ...inputStyle, width: "220px" }} aria-label="Catégorie">
-            <option value="">Choisir…</option>
-            {categoryOptions.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+        <Field label="Catégories *">
+          <SimpleListField list={EVENT_CATEGORY_LIST} selected={f.categories} onToggle={toggleCategory} onAdded={addCategory} onDeleted={removeCategory} onSelectedReorder={(codes) => set({ categories: codes })} />
         </Field>
 
         <Field label="Lieu *" hint={venue ? null : "Tape le nom du lieu (ou sa commune), puis choisis-le dans la liste."}>
@@ -326,9 +329,12 @@ export function EventsScreen({ myUserId }) {
   const [busyId, setBusyId] = useState(null);
   const [filter, setFilter] = useState("upcoming");
   const [search, setSearch] = useState("");
+  // Les modifications de la liste des catégories (noms renommés, éléments ajoutés), pour afficher les bons noms.
+  const [categoryChanges, setCategoryChanges] = useState([]);
 
   const refresh = () =>
-    loadEvents().then((r) => {
+    Promise.all([loadEvents(), loadCustomListItems(EVENT_CATEGORY_LIST.key)]).then(([r, changes]) => {
+      setCategoryChanges(changes);
       if (r.error) setLoadError(r.error);
       else {
         setLoadError(null);
@@ -357,7 +363,11 @@ export function EventsScreen({ myUserId }) {
         key={editing === "new" ? "new" : editing.id}
         event={editing === "new" ? null : editing}
         myUserId={myUserId}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          // Une catégorie supprimée ou renommée dans le formulaire change aussi la liste : on la relit.
+          setEditing(null);
+          refresh();
+        }}
         onSaved={() => {
           setEditing(null);
           refresh();
@@ -371,6 +381,7 @@ export function EventsScreen({ myUserId }) {
   }
 
   const now = Date.now();
+  const categoryLabelOf = itemLabelResolver(EVENT_CATEGORY_LIST, categoryChanges);
   const q = normalizeSearchText(search.trim());
   const shown = (events || [])
     .filter((e) => (filter === "all" ? true : filter === "upcoming" ? eventEndMs(e) > now : eventEndMs(e) <= now))
@@ -389,7 +400,7 @@ export function EventsScreen({ myUserId }) {
     <div>
       <PageTitle>Événements</PageTitle>
       <p style={{ fontSize: "12.5px", color: MUTED, margin: "8px 0 22px" }}>
-        Concerts et soirées DJ affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
+        Concerts, soirées DJ, soupers… affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
         <br />
         Un événement apparaît dans l'app s'il est visible, dans un lieu visible et placé sur la carte, et pas encore terminé.
       </p>
@@ -458,7 +469,11 @@ export function EventsScreen({ myUserId }) {
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: "13.5px", fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.title}</div>
-                    <div style={{ fontSize: "12px", color: MUTED }}>{eventCategoryLabel(e.category)}</div>
+                    {eventCategoriesText(e, categoryLabelOf) ? (
+                      <div style={{ fontSize: "12px", color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{eventCategoriesText(e, categoryLabelOf)}</div>
+                    ) : (
+                      <div data-no-category style={{ fontSize: "12px", color: AMBER, fontWeight: 600 }}>Sans catégorie</div>
+                    )}
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: "13px", color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.venue ? e.venue.name : "—"}</div>

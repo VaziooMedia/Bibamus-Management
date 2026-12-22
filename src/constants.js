@@ -209,6 +209,13 @@ export const SHOP_CATEGORIES = [
   { code: "cave_a_bieres", fr: "Cave à bières" },
 ];
 
+// Événements BibaCal : catégories de départ ; la gestion en ajoute, renomme ou masque (liste modifiable, clé `event_category`, voir EVENT_CATEGORY_LIST).
+// Mêmes codes que EVENT_CATEGORIES dans l'app (bibamus-web/src/constants.js). Un événement en porte plusieurs (colonne events_directory.categories), dans l'ordre choisi à l'encodage.
+export const EVENT_CATEGORIES = [
+  { code: "concert", fr: "Concert" },
+  { code: "dj", fr: "Soirée DJ" },
+];
+
 export const PRODUCER_PROFILES = [
   { code: "micro_producteur", fr: "Micro-producteur" },
   { code: "artisanal", fr: "Artisanal" },
