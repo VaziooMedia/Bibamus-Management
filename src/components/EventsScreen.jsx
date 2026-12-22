@@ -17,6 +17,12 @@ import {
   formatEventShortDay,
   formatEventTime,
   eventDayKey,
+  eventHasHours,
+  TIME_MODES,
+  timeModeLabel,
+  timesFromDays,
+  daysFromEvent,
+  dayInputToIso,
   loadEvents,
   searchVenuesForEvent,
   saveEvent,
@@ -38,29 +44,43 @@ const AMBER = "#FFB020";
 const BG = "#0D1B2A";
 
 // Quand | Événement | Lieu | Statut | Visible | ›
-const COLUMNS = "132px minmax(150px, 1.2fr) minmax(150px, 1fr) 88px 86px 14px";
+const COLUMNS = "160px minmax(150px, 1.2fr) minmax(150px, 1fr) 88px 86px 14px";
 
 const inputStyle = { width: "100%", boxSizing: "border-box", padding: "9px 10px", borderRadius: "8px", border: `2px solid ${BORDER}`, background: BG, color: INK, fontSize: "13px" };
 const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", padding: "10px 18px", fontWeight: 700, fontSize: "13px", color: BG, cursor: "pointer" };
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const linkButton = { background: "none", border: "none", color: CYAN, fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 
-const EMPTY_FORM = { title: "", categories: [], venue_id: "", description: "", starts_at: "", ends_at: "", link_url: "", visible: true };
+// `with_hours` : l'interrupteur « Avec des heures » ; sans heures, `day_mode` (day, evening, day_evening) et les jours `first_day` / `last_day` remplacent le début et la fin.
+const EMPTY_FORM = { title: "", categories: [], venue_id: "", description: "", starts_at: "", ends_at: "", with_hours: true, day_mode: "day", first_day: "", last_day: "", link_url: "", visible: true };
 
-const formFromEvent = (e) => ({
-  title: e.title || "",
-  categories: Array.isArray(e.categories) ? [...e.categories] : [],
-  venue_id: e.venue_id || "",
-  description: e.description || "",
-  starts_at: toBrusselsInput(e.starts_at),
-  ends_at: toBrusselsInput(e.ends_at),
-  link_url: e.link_url || "",
-  visible: e.status !== "hidden",
-});
+function formFromEvent(e) {
+  const hours = eventHasHours(e);
+  const days = hours ? { first: "", last: "" } : daysFromEvent(e);
+  return {
+    title: e.title || "",
+    categories: Array.isArray(e.categories) ? [...e.categories] : [],
+    venue_id: e.venue_id || "",
+    description: e.description || "",
+    starts_at: toBrusselsInput(e.starts_at),
+    ends_at: toBrusselsInput(e.ends_at),
+    with_hours: hours,
+    day_mode: hours ? "day" : e.time_mode,
+    first_day: days.first,
+    last_day: days.last,
+    link_url: e.link_url || "",
+    visible: e.status !== "hidden",
+  };
+}
 
 // Jour et heures d'un événement, en heure de Belgique : « 21:00 → 23:30 », ou avec le jour de fin quand il n'est pas le même.
+// Sans heures : « Toute la journée », « Toute la soirée » ou « Journée + soirée », suivi du dernier jour quand il y en a plusieurs (« Toute la journée → 16 févr. »).
 function whenLines(event) {
   const day = formatEventDay(event.starts_at);
+  if (!eventHasHours(event)) {
+    const { last } = daysFromEvent(event);
+    return { day, time: last ? `${timeModeLabel(event.time_mode)} → ${formatEventShortDay(dayInputToIso(last))}` : timeModeLabel(event.time_mode) };
+  }
   const start = formatEventTime(event.starts_at);
   if (!event.ends_at) return { day, time: `À ${start}` };
   const sameDay = eventDayKey(event.ends_at) === eventDayKey(event.starts_at);
@@ -198,18 +218,37 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
     setBaseline((prev) => ({ ...prev, categories: prev.categories.filter((c) => c !== code) }));
   };
 
-  const startIso = fromBrusselsInput(f.starts_at);
-  const endIso = fromBrusselsInput(f.ends_at);
-  const dateSummary = startIso
-    ? `${formatEventDay(startIso)}, ${endIso ? `de ${formatEventTime(startIso)} à ${formatEventTime(endIso)}${eventDayKey(endIso) !== eventDayKey(startIso) ? ` (${formatEventShortDay(endIso)})` : ""}` : `à ${formatEventTime(startIso)}`}`
-    : null;
+  // « Avec des heures » : OFF ramène le formulaire à des jours seuls (le début et la fin sont alors calculés), ON rend les champs avec heures tels qu'ils étaient.
+  const setWithHours = (on) =>
+    setF((prev) => {
+      if (on) return { ...prev, with_hours: true };
+      const sameDay = prev.ends_at.slice(0, 10) === prev.starts_at.slice(0, 10);
+      return { ...prev, with_hours: false, first_day: prev.first_day || prev.starts_at.slice(0, 10), last_day: prev.last_day || (prev.starts_at && prev.ends_at && !sameDay ? prev.ends_at.slice(0, 10) : "") };
+    });
+
+  const timeMode = f.with_hours ? "hours" : f.day_mode;
+  const dayTimes = f.with_hours ? null : timesFromDays(f.day_mode, f.first_day, f.last_day);
+  const startIso = f.with_hours ? fromBrusselsInput(f.starts_at) : dayTimes && !dayTimes.error ? dayTimes.starts_at : null;
+  const endIso = f.with_hours ? fromBrusselsInput(f.ends_at) : dayTimes && !dayTimes.error ? dayTimes.ends_at : null;
+  const dayError = dayTimes && dayTimes.error ? dayTimes.error : null;
+  const dateSummary = f.with_hours
+    ? startIso
+      ? `${formatEventDay(startIso)}, ${endIso ? `de ${formatEventTime(startIso)} à ${formatEventTime(endIso)}${eventDayKey(endIso) !== eventDayKey(startIso) ? ` (${formatEventShortDay(endIso)})` : ""}` : `à ${formatEventTime(startIso)}`}`
+      : null
+    : startIso
+      ? `${timeModeLabel(f.day_mode).toLowerCase()}, ${f.last_day && f.last_day !== f.first_day ? `du ${formatEventDay(startIso)} au ${formatEventDay(dayInputToIso(f.last_day))}` : formatEventDay(startIso)}`
+      : null;
 
   const submit = async () => {
+    if (dayError) {
+      setError(dayError);
+      return;
+    }
     setSaving(true);
     setError(null);
     const result = await saveEvent(
       event ? event.id : null,
-      { ...f, starts_at: startIso, ends_at: endIso, status: f.visible ? "published" : "hidden" },
+      { ...f, starts_at: startIso, ends_at: endIso, time_mode: timeMode, status: f.visible ? "published" : "hidden" },
       myUserId || null
     );
     setSaving(false);
@@ -253,25 +292,70 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
           <VenuePicker venue={venue} onPick={pickVenue} />
         </Field>
 
-        <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 210px" }}>
-            <Field label="Début *">
-              <input type="datetime-local" value={f.starts_at} onChange={(e) => set({ starts_at: e.target.value })} style={inputStyle} aria-label="Début" />
-            </Field>
-          </div>
-          <div style={{ flex: "1 1 210px" }}>
-            <Field label="Fin (facultatif)">
-              <input type="datetime-local" value={f.ends_at} onChange={(e) => set({ ends_at: e.target.value })} style={inputStyle} aria-label="Fin" />
-            </Field>
-          </div>
+        <div style={{ marginBottom: "16px" }}>
+          <div style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "8px" }}>Avec des heures</div>
+          <OnOffSwitch on={f.with_hours} onChange={setWithHours} label="Avec des heures" />
+          {!f.with_hours && (
+            <div role="radiogroup" aria-label="Moment" style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden", marginTop: "10px", maxWidth: "100%", flexWrap: "wrap" }}>
+              {TIME_MODES.map((m) => {
+                const selected = f.day_mode === m.value;
+                return (
+                  <button
+                    key={m.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => set({ day_mode: m.value })}
+                    style={{ border: "none", padding: "8px 14px", fontWeight: 700, fontSize: "12.5px", cursor: selected ? "default" : "pointer", background: selected ? GREEN : "transparent", color: selected ? BG : INK }}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
+
+        {f.with_hours ? (
+          <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
+            <div style={{ flex: "1 1 210px" }}>
+              <Field label="Début *">
+                <input type="datetime-local" value={f.starts_at} onChange={(e) => set({ starts_at: e.target.value })} style={inputStyle} aria-label="Début" />
+              </Field>
+            </div>
+            <div style={{ flex: "1 1 210px" }}>
+              <Field label="Fin (facultatif)">
+                <input type="datetime-local" value={f.ends_at} onChange={(e) => set({ ends_at: e.target.value })} style={inputStyle} aria-label="Fin" />
+              </Field>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
+            <div style={{ flex: "1 1 210px" }}>
+              <Field label="Début *">
+                <input type="date" value={f.first_day} onChange={(e) => set({ first_day: e.target.value })} style={inputStyle} aria-label="Premier jour" />
+              </Field>
+            </div>
+            <div style={{ flex: "1 1 210px" }}>
+              <Field label="Fin (facultatif)">
+                <input type="date" value={f.last_day} min={f.first_day || undefined} onChange={(e) => set({ last_day: e.target.value })} style={inputStyle} aria-label="Dernier jour" />
+              </Field>
+            </div>
+          </div>
+        )}
         <p style={{ fontSize: "11.5px", color: MUTED, margin: "-6px 0 18px" }}>
-          Heure de Belgique.
-          <br />
-          Sans fin, l'événement reste affiché 6 h après son début.
+          {f.with_hours ? (
+            <>
+              Heure de Belgique.
+              <br />
+              Sans fin, l'événement reste affiché 6 h après son début.
+            </>
+          ) : (
+            f.day_mode !== "day" && <>Une soirée reste affichée jusqu'à 6 h du matin, le lendemain du dernier jour.</>
+          )}
           {dateSummary && (
             <>
-              <br />
+              {(f.with_hours || f.day_mode !== "day") && <br />}
               <span data-date-summary style={{ color: INK }}>Dans l'app : {dateSummary}</span>
             </>
           )}
@@ -444,7 +528,7 @@ export function EventsScreen({ myUserId }) {
         <div style={{ background: CARD, borderRadius: "12px", padding: "24px", color: MUTED, fontSize: "14px", maxWidth: "1100px" }}>{emptyText}</div>
       ) : (
         <div style={{ overflowX: "auto", maxWidth: "1100px" }}>
-          <div style={{ minWidth: "740px" }}>
+          <div style={{ minWidth: "768px" }}>
             <div style={{ display: "grid", gridTemplateColumns: COLUMNS, gap: "10px", padding: "0 12px 8px", alignItems: "end" }}>
               <HeaderCell>Quand</HeaderCell>
               <HeaderCell>Événement</HeaderCell>
