@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PageTitle } from "./PageTitle.jsx";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
-import { normalizeSearchText } from "../utils.js";
 import { SimpleListField } from "./SimpleListField.jsx";
 import { AddressAutocomplete } from "./AddressAutocomplete.jsx";
+import { DataTable } from "./DataTable.jsx";
 import { COUNTRY_ISO_CODES } from "../constants.js";
 import { EVENT_CATEGORY_LIST, itemLabelResolver } from "../data/customLists.js";
 import { loadCustomListItems } from "../data/sharedDirectories.js";
@@ -16,15 +16,14 @@ import {
   eventPlaceLines,
   knownPlacePosition,
   toBrusselsInput,
-  fromBrusselsInput,
   formatEventDay,
   formatEventShortDay,
   formatEventTime,
+  formatEventDateLine,
+  formatEventNumericDay,
   eventDayKey,
-  eventHasHours,
-  TIME_MODES,
-  timeModeLabel,
-  timesFromDays,
+  eventHasEndHour,
+  timesFromInputs,
   daysFromEvent,
   dayInputToIso,
   loadEvents,
@@ -50,21 +49,20 @@ const CYAN = "#00C8FF";
 const AMBER = "#FFB020";
 const BG = "#0D1B2A";
 
-// Quand | Événement | Lieu | Statut | Visible | ›
-const COLUMNS = "160px minmax(150px, 1.2fr) minmax(150px, 1fr) 88px 86px 14px";
-
 const inputStyle = { width: "100%", boxSizing: "border-box", padding: "9px 10px", borderRadius: "8px", border: `2px solid ${BORDER}`, background: BG, color: INK, fontSize: "13px" };
 const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", padding: "10px 18px", fontWeight: 700, fontSize: "13px", color: BG, cursor: "pointer" };
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const linkButton = { background: "none", border: "none", color: CYAN, fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 
-// `with_hours` : l'interrupteur « Avec des heures » ; sans heures, `day_mode` (day, evening, day_evening) et les jours `first_day` / `last_day` remplacent le début et la fin.
+// Début : `start_day` (« AAAA-MM-JJ ») et `start_time` (« 21:00 »), obligatoires. Fin facultative : `end_day` (vide = le même jour) et `end_time` ; sans `end_time`, l'événement n'a pas d'heure de fin (« À partir de … »).
 // `place_mode` : « venue » (un lieu de BibAtlas, `venue_id`) ou « place » (un autre endroit : `place_name` = nom ou lieu-dit facultatif, rue et numéro facultatifs, code postal facultatif, commune obligatoire).
-const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", description: "", starts_at: "", ends_at: "", with_hours: true, day_mode: "day", first_day: "", last_day: "", link_url: "", visible: true };
+const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", description: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
 
 function formFromEvent(e) {
-  const hours = eventHasHours(e);
-  const days = hours ? { first: "", last: "" } : daysFromEvent(e);
+  const start = toBrusselsInput(e.starts_at);
+  // Une heure de fin saisie : son jour (vide quand c'est le jour du début) et son heure ; sinon seulement le dernier jour, quand il y en a plusieurs.
+  const end = eventHasEndHour(e) ? toBrusselsInput(e.ends_at) : "";
+  const endDay = end ? (end.slice(0, 10) === start.slice(0, 10) ? "" : end.slice(0, 10)) : daysFromEvent(e).last;
   return {
     title: e.title || "",
     categories: Array.isArray(e.categories) ? [...e.categories] : [],
@@ -76,29 +74,28 @@ function formFromEvent(e) {
     place_postal_code: e.place_postal_code || "",
     place_city: e.place_city || "",
     description: e.description || "",
-    starts_at: toBrusselsInput(e.starts_at),
-    ends_at: toBrusselsInput(e.ends_at),
-    with_hours: hours,
-    day_mode: hours ? "day" : e.time_mode,
-    first_day: days.first,
-    last_day: days.last,
+    start_day: start.slice(0, 10),
+    start_time: start.slice(11, 16),
+    end_day: endDay,
+    end_time: end.slice(11, 16),
     link_url: e.link_url || "",
     visible: e.status !== "hidden",
   };
 }
 
-// Jour et heures d'un événement, en heure de Belgique : « 21:00 → 23:30 », ou avec le jour de fin quand il n'est pas le même.
-// Sans heures : « Toute la journée », « Toute la soirée » ou « Journée + soirée », suivi du dernier jour quand il y en a plusieurs (« Toute la journée → 16 févr. »).
+// Colonne « Date(s) » de la liste, en heure de Belgique : la date en chiffres, un tiret et le jour en entier (« 26/12/2026 - Samedi »), puis en dessous les heures, écrites « 21:00 »
+// (format décidé par Mehdi le 2026-12-22) : « 21:00 → 23:30 », ou avec la date de fin quand elle n'est pas le même jour (« 22:00 → 26/12/2026 03:00 »).
+// Sans heure de fin : l'heure de départ tapée (« À partir de 18:00 »), suivie de la date du dernier jour quand il y en a plusieurs (« À partir de 00:00 → 16/02/2027 »).
 function whenLines(event) {
-  const day = formatEventDay(event.starts_at);
-  if (!eventHasHours(event)) {
-    const { last } = daysFromEvent(event);
-    return { day, time: last ? `${timeModeLabel(event.time_mode)} → ${formatEventShortDay(dayInputToIso(last))}` : timeModeLabel(event.time_mode) };
-  }
+  const day = formatEventDateLine(event.starts_at);
   const start = formatEventTime(event.starts_at);
-  if (!event.ends_at) return { day, time: `À ${start}` };
+  if (!eventHasEndHour(event)) {
+    const { last } = daysFromEvent(event);
+    const from = `À partir de ${start}`;
+    return { day, time: last ? `${from} → ${formatEventNumericDay(dayInputToIso(last))}` : from };
+  }
   const sameDay = eventDayKey(event.ends_at) === eventDayKey(event.starts_at);
-  return { day, time: sameDay ? `${start} → ${formatEventTime(event.ends_at)}` : `${start} → ${formatEventShortDay(event.ends_at)} ${formatEventTime(event.ends_at)}` };
+  return { day, time: sameDay ? `${start} → ${formatEventTime(event.ends_at)}` : `${start} → ${formatEventNumericDay(event.ends_at)} ${formatEventTime(event.ends_at)}` };
 }
 
 function StatusPill({ status }) {
@@ -308,30 +305,22 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
     setBaseline((prev) => ({ ...prev, categories: prev.categories.filter((c) => c !== code) }));
   };
 
-  // « Avec des heures » : OFF ramène le formulaire à des jours seuls (le début et la fin sont alors calculés), ON rend les champs avec heures tels qu'ils étaient.
-  const setWithHours = (on) =>
-    setF((prev) => {
-      if (on) return { ...prev, with_hours: true };
-      const sameDay = prev.ends_at.slice(0, 10) === prev.starts_at.slice(0, 10);
-      return { ...prev, with_hours: false, first_day: prev.first_day || prev.starts_at.slice(0, 10), last_day: prev.last_day || (prev.starts_at && prev.ends_at && !sameDay ? prev.ends_at.slice(0, 10) : "") };
-    });
-
-  const timeMode = f.with_hours ? "hours" : f.day_mode;
-  const dayTimes = f.with_hours ? null : timesFromDays(f.day_mode, f.first_day, f.last_day);
-  const startIso = f.with_hours ? fromBrusselsInput(f.starts_at) : dayTimes && !dayTimes.error ? dayTimes.starts_at : null;
-  const endIso = f.with_hours ? fromBrusselsInput(f.ends_at) : dayTimes && !dayTimes.error ? dayTimes.ends_at : null;
-  const dayError = dayTimes && dayTimes.error ? dayTimes.error : null;
-  const dateSummary = f.with_hours
-    ? startIso
-      ? `${formatEventDay(startIso)}, ${endIso ? `de ${formatEventTime(startIso)} à ${formatEventTime(endIso)}${eventDayKey(endIso) !== eventDayKey(startIso) ? ` (${formatEventShortDay(endIso)})` : ""}` : `à ${formatEventTime(startIso)}`}`
-      : null
-    : startIso
-      ? `${timeModeLabel(f.day_mode).toLowerCase()}, ${f.last_day && f.last_day !== f.first_day ? `du ${formatEventDay(startIso)} au ${formatEventDay(dayInputToIso(f.last_day))}` : formatEventDay(startIso)}`
-      : null;
+  // Les heures du formulaire → { time_mode, starts_at, ends_at } (voir `timesFromInputs`) ; null tant que le début n'est pas complet.
+  const times = timesFromInputs({ startDay: f.start_day, startTime: f.start_time, endDay: f.end_day, endTime: f.end_time });
+  const timesError = times && times.error ? times.error : null;
+  const startIso = times && !times.error ? times.starts_at : null;
+  const endIso = times && !times.error ? times.ends_at : null;
+  const withEndHour = times && times.time_mode === "hours";
+  // La ligne « Dans l'app » sous les champs : ce que les utilisateurs liront.
+  const dateSummary = !startIso
+    ? null
+    : withEndHour
+      ? `${formatEventDay(startIso)}, de ${formatEventTime(startIso)} à ${formatEventTime(endIso)}${eventDayKey(endIso) !== eventDayKey(startIso) ? ` (${formatEventShortDay(endIso)})` : ""}`
+      : `${f.end_day && f.end_day > f.start_day ? `du ${formatEventDay(startIso)} au ${formatEventDay(dayInputToIso(f.end_day))}` : formatEventDay(startIso)}, à partir de ${formatEventTime(startIso)}`;
 
   const submit = async () => {
-    if (dayError) {
-      setError(dayError);
+    if (timesError) {
+      setError(timesError);
       return;
     }
     setSaving(true);
@@ -346,7 +335,7 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
         : null;
     const result = await saveEvent(
       event ? event.id : null,
-      { ...f, venue_id: f.place_mode === "venue" ? f.venue_id : "", place, starts_at: startIso, ends_at: endIso, time_mode: timeMode, status: f.visible ? "published" : "hidden" },
+      { ...f, venue_id: f.place_mode === "venue" ? f.venue_id : "", place, starts_at: startIso, ends_at: endIso, time_mode: times ? times.time_mode : "hours", status: f.visible ? "published" : "hidden" },
       myUserId || null
     );
     setSaving(false);
@@ -394,70 +383,29 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
           <div style={{ marginTop: "10px" }}>{f.place_mode === "place" ? <PlaceFields f={f} set={set} /> : <VenuePicker venue={venue} onPick={pickVenue} />}</div>
         </Field>
 
-        <div style={{ marginBottom: "16px" }}>
-          <div style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "8px" }}>Avec des heures</div>
-          <OnOffSwitch on={f.with_hours} onChange={setWithHours} label="Avec des heures" />
-          {!f.with_hours && (
-            <div role="radiogroup" aria-label="Moment" style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden", marginTop: "10px", maxWidth: "100%", flexWrap: "wrap" }}>
-              {TIME_MODES.map((m) => {
-                const selected = f.day_mode === m.value;
-                return (
-                  <button
-                    key={m.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => set({ day_mode: m.value })}
-                    style={{ border: "none", padding: "8px 14px", fontWeight: 700, fontSize: "12.5px", cursor: selected ? "default" : "pointer", background: selected ? GREEN : "transparent", color: selected ? BG : INK }}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 250px" }}>
+            <Field label="Début *">
+              <div style={{ display: "flex", gap: "8px" }}>
+                <input type="date" value={f.start_day} onChange={(e) => set({ start_day: e.target.value })} style={{ ...inputStyle, flex: "1 1 auto", minWidth: 0 }} aria-label="Jour de début" />
+                <input type="time" value={f.start_time} onChange={(e) => set({ start_time: e.target.value })} style={{ ...inputStyle, flex: "0 0 auto", width: "120px" }} aria-label="Heure de début" />
+              </div>
+            </Field>
+          </div>
+          <div style={{ flex: "1 1 250px" }}>
+            <Field label="Fin (facultatif)">
+              <div style={{ display: "flex", gap: "8px" }}>
+                <input type="date" value={f.end_day} min={f.start_day || undefined} onChange={(e) => set({ end_day: e.target.value })} style={{ ...inputStyle, flex: "1 1 auto", minWidth: 0 }} aria-label="Jour de fin" />
+                <input type="time" value={f.end_time} onChange={(e) => set({ end_time: e.target.value })} style={{ ...inputStyle, flex: "0 0 auto", width: "120px" }} aria-label="Heure de fin" />
+              </div>
+            </Field>
+          </div>
         </div>
-
-        {f.with_hours ? (
-          <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 210px" }}>
-              <Field label="Début *">
-                <input type="datetime-local" value={f.starts_at} onChange={(e) => set({ starts_at: e.target.value })} style={inputStyle} aria-label="Début" />
-              </Field>
-            </div>
-            <div style={{ flex: "1 1 210px" }}>
-              <Field label="Fin (facultatif)">
-                <input type="datetime-local" value={f.ends_at} onChange={(e) => set({ ends_at: e.target.value })} style={inputStyle} aria-label="Fin" />
-              </Field>
-            </div>
-          </div>
-        ) : (
-          <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 210px" }}>
-              <Field label="Début *">
-                <input type="date" value={f.first_day} onChange={(e) => set({ first_day: e.target.value })} style={inputStyle} aria-label="Premier jour" />
-              </Field>
-            </div>
-            <div style={{ flex: "1 1 210px" }}>
-              <Field label="Fin (facultatif)">
-                <input type="date" value={f.last_day} min={f.first_day || undefined} onChange={(e) => set({ last_day: e.target.value })} style={inputStyle} aria-label="Dernier jour" />
-              </Field>
-            </div>
-          </div>
-        )}
         <p style={{ fontSize: "11.5px", color: MUTED, margin: "-6px 0 18px" }}>
-          {f.with_hours ? (
-            <>
-              Heure de Belgique.
-              <br />
-              Sans fin, l'événement reste affiché 6 h après son début.
-            </>
-          ) : (
-            f.day_mode !== "day" && <>Une soirée reste affichée jusqu'à 6 h du matin, le lendemain du dernier jour.</>
-          )}
+          {!f.end_time && <>Sans heure de fin, l'événement reste affiché jusqu'à 6 h du matin, le lendemain du dernier jour.</>}
           {dateSummary && (
             <>
-              {(f.with_hours || f.day_mode !== "day") && <br />}
+              {!f.end_time && <br />}
               <span data-date-summary style={{ color: INK }}>Dans l'app : {dateSummary}</span>
             </>
           )}
@@ -497,10 +445,6 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   );
 }
 
-function HeaderCell({ children, align }) {
-  return <div style={{ fontSize: "10.5px", fontWeight: 700, color: MUTED, textTransform: "uppercase", letterSpacing: "0.4px", lineHeight: 1.25, textAlign: align }}>{children}</div>;
-}
-
 const FILTERS = [
   { value: "upcoming", label: "À venir" },
   { value: "past", label: "Passés" },
@@ -514,7 +458,6 @@ export function EventsScreen({ myUserId }) {
   const [editing, setEditing] = useState(null); // null | "new" | un événement
   const [busyId, setBusyId] = useState(null);
   const [filter, setFilter] = useState("upcoming");
-  const [search, setSearch] = useState("");
   // Les modifications de la liste des catégories (noms renommés, éléments ajoutés), pour afficher les bons noms.
   const [categoryChanges, setCategoryChanges] = useState([]);
 
@@ -568,56 +511,89 @@ export function EventsScreen({ myUserId }) {
 
   const now = Date.now();
   const categoryLabelOf = itemLabelResolver(EVENT_CATEGORY_LIST, categoryChanges);
-  const q = normalizeSearchText(search.trim());
-  const shown = (events || [])
-    .filter((e) => (filter === "all" ? true : filter === "upcoming" ? eventEndMs(e) > now : eventEndMs(e) <= now))
-    .filter((e) => !q || normalizeSearchText([e.title, e.venue && e.venue.name, e.venue && e.venue.city, e.place_name, e.place_city, e.place_street].filter(Boolean).join(" ")).includes(q))
-    .sort((a, b) => (filter === "upcoming" ? new Date(a.starts_at) - new Date(b.starts_at) : new Date(b.starts_at) - new Date(a.starts_at)));
 
-  const emptyText = q
-    ? "Aucun événement ne correspond à cette recherche."
-    : filter === "upcoming"
-      ? "Aucun événement à venir. Clique sur « Nouvel événement » pour en ajouter un."
-      : filter === "past"
-        ? "Aucun événement passé."
-        : "Aucun événement pour le moment. Clique sur « Nouvel événement » pour créer le premier.";
+  // Une ligne du tableau = l'événement (`_event`, tel que la base le renvoie) + les valeurs qui servent à trier et à chercher.
+  // `status` est ici le statut calculé (En cours / À venir / Terminé / Masqué) et `visible` l'interrupteur (1 = visible dans l'app).
+  const rows = (events || [])
+    .filter((e) => (filter === "all" ? true : filter === "upcoming" ? eventEndMs(e) > now : eventEndMs(e) <= now))
+    .map((e) => {
+      const where = eventPlaceLines(e);
+      return { ...e, _event: e, _where: where, where: [where.name, where.city].filter(Boolean).join(" "), status: eventStatus(e), visible: e.status !== "hidden" ? 1 : 0 };
+    });
+
+  // Dates : « Date(s) » ; catégories : sous le titre, une petite pastille grise par catégorie, dans l'ordre de l'événement.
+  const columns = [
+    {
+      key: "starts_at",
+      label: "Date(s)",
+      render: (r) => {
+        const when = whenLines(r._event);
+        return (
+          <div style={{ whiteSpace: "nowrap" }}>
+            <div style={{ fontSize: "13px", fontWeight: 700, color: INK }}>{when.day}</div>
+            <div style={{ fontSize: "12px", color: MUTED, fontVariantNumeric: "tabular-nums" }}>{when.time}</div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "title",
+      label: "Événement",
+      render: (r) => (
+        <div>
+          <div style={{ fontWeight: 700 }}>{r.title}</div>
+          {r.categories && r.categories.length > 0 ? (
+            <div data-event-categories style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" }}>
+              {r.categories.map((code) => (
+                <span key={code} style={{ background: "#1E3047", borderRadius: "999px", padding: "1px 8px", fontSize: "10.5px", fontWeight: 600, color: MUTED, whiteSpace: "nowrap" }}>
+                  {categoryLabelOf(code)}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div data-no-category style={{ fontSize: "11.5px", color: AMBER, fontWeight: 600, marginTop: "3px" }}>Sans catégorie</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "where",
+      label: "Lieu",
+      render: (r) => {
+        const problem = r.status !== "hidden" && r._event.venue_id ? venueProblem(r._event.venue) : null;
+        return (
+          <div style={{ minWidth: 0 }}>
+            <div data-event-where style={{ fontSize: "13px", color: INK }}>{r._where.name || "—"}</div>
+            {r._where.city && <div style={{ fontSize: "12px", color: MUTED }}>{r._where.city}</div>}
+            {problem && (
+              <div data-venue-problem title={problem} style={{ fontSize: "11.5px", color: AMBER, fontWeight: 600 }}>
+                Pas visible dans l'app (lieu)
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
+    { key: "status", label: "Statut", render: (r) => <StatusPill status={r.status} /> },
+    {
+      key: "visible",
+      label: "Visible",
+      render: (r) => (
+        <div onClick={(ev) => ev.stopPropagation()} style={{ display: "inline-block", opacity: busyId === r.id ? 0.6 : 1 }}>
+          <OnOffSwitch on={r.visible === 1} onChange={(v) => !busyId && flip(r._event, v)} label={`Visible : ${r.title}`} />
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div>
-      <PageTitle>Événements</PageTitle>
-      <p style={{ fontSize: "12.5px", color: MUTED, margin: "8px 0 22px" }}>
-        Concerts, soirées DJ, soupers… affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
-        <br />
-        Un événement apparaît dans l'app s'il est visible, dans un lieu visible et placé sur la carte (ou à un autre endroit), et pas encore terminé.
-      </p>
+      <div style={{ marginBottom: "24px" }}>
+        <PageTitle>Événements</PageTitle>
+      </div>
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "14px", maxWidth: "1100px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          <div role="radiogroup" aria-label="Période" style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden" }}>
-            {FILTERS.map((x) => {
-              const selected = filter === x.value;
-              return (
-                <button
-                  key={x.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setFilter(x.value)}
-                  style={{ border: "none", padding: "8px 14px", fontWeight: 700, fontSize: "12.5px", cursor: selected ? "default" : "pointer", background: selected ? GREEN : "transparent", color: selected ? BG : INK }}
-                >
-                  {x.label}
-                </button>
-              );
-            })}
-          </div>
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>
-            Chercher
-            <input value={search} onChange={(e) => setSearch(e.target.value)} style={{ ...inputStyle, width: "220px" }} aria-label="Chercher un événement" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck="false" />
-          </label>
-        </div>
-        <button onClick={() => setEditing("new")} style={primaryButton}>
-          + Nouvel événement
-        </button>
+      <div style={{ marginBottom: "14px" }}>
+        <Segmented value={filter} options={FILTERS} onChange={setFilter} label="Période" />
       </div>
 
       {actionError && <p role="alert" style={{ fontSize: "12.5px", color: RED, margin: "0 0 10px" }}>{actionError}</p>}
@@ -626,61 +602,24 @@ export function EventsScreen({ myUserId }) {
         <p role="alert" style={{ color: RED, fontSize: "13px" }}>Impossible de charger les événements : {loadError}</p>
       ) : !events ? (
         <p style={{ color: MUTED }}>Chargement...</p>
-      ) : shown.length === 0 ? (
-        <div style={{ background: CARD, borderRadius: "12px", padding: "24px", color: MUTED, fontSize: "14px", maxWidth: "1100px" }}>{emptyText}</div>
       ) : (
-        <div style={{ overflowX: "auto", maxWidth: "1100px" }}>
-          <div style={{ minWidth: "768px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: COLUMNS, gap: "10px", padding: "0 12px 8px", alignItems: "end" }}>
-              <HeaderCell>Quand</HeaderCell>
-              <HeaderCell>Événement</HeaderCell>
-              <HeaderCell>Lieu</HeaderCell>
-              <HeaderCell>Statut</HeaderCell>
-              <HeaderCell>Visible</HeaderCell>
-              <HeaderCell>{""}</HeaderCell>
-            </div>
-            {shown.map((e) => {
-              const when = whenLines(e);
-              const where = eventPlaceLines(e);
-              const problem = e.status !== "hidden" && e.venue_id ? venueProblem(e.venue) : null;
-              return (
-                <div
-                  key={e.id}
-                  data-event-row={e.id}
-                  onClick={() => setEditing(e)}
-                  style={{ display: "grid", gridTemplateColumns: COLUMNS, gap: "10px", alignItems: "center", background: CARD, borderRadius: "10px", padding: "10px 12px", marginBottom: "6px", cursor: "pointer", opacity: busyId === e.id ? 0.6 : 1 }}
-                >
-                  <div>
-                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: INK }}>{when.day}</div>
-                    <div style={{ fontSize: "12px", color: MUTED, fontVariantNumeric: "tabular-nums" }}>{when.time}</div>
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: "13.5px", fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.title}</div>
-                    {eventCategoriesText(e, categoryLabelOf) ? (
-                      <div style={{ fontSize: "12px", color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{eventCategoriesText(e, categoryLabelOf)}</div>
-                    ) : (
-                      <div data-no-category style={{ fontSize: "12px", color: AMBER, fontWeight: 600 }}>Sans catégorie</div>
-                    )}
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div data-event-where style={{ fontSize: "13px", color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.name || "—"}</div>
-                    {where.city && <div style={{ fontSize: "12px", color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.city}</div>}
-                    {problem && (
-                      <div data-venue-problem title={problem} style={{ fontSize: "11.5px", color: AMBER, fontWeight: 600 }}>
-                        Pas visible dans l'app (lieu)
-                      </div>
-                    )}
-                  </div>
-                  <StatusPill status={eventStatus(e)} />
-                  <div onClick={(ev) => ev.stopPropagation()}>
-                    <OnOffSwitch on={e.status !== "hidden"} onChange={(v) => flip(e, v)} label={`Visible : ${e.title}`} />
-                  </div>
-                  <span aria-hidden="true" style={{ color: CYAN, fontSize: "16px", fontWeight: 700, textAlign: "right" }}>›</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <DataTable
+          key={filter}
+          items={rows}
+          allColumns={columns}
+          forcedKeys={["title", "status"]}
+          defaultVisibleKeys={["starts_at", "title", "where", "status", "visible"]}
+          storageKey="events"
+          defaultSort={{ key: "starts_at", dir: filter === "upcoming" ? 1 : -1 }}
+          onRowClick={(r) => setEditing(r._event)}
+          onAdd={() => setEditing("new")}
+          roundAdd
+          addLabel="Nouvel événement"
+          searchPlaceholder="Rechercher Événements"
+          extraSearchFields={(r) => [formatEventDateLine(r.starts_at), EVENT_STATUSES[r.status].label, r.place_name, r.place_city, r.place_street, ...(r.categories || []).map(categoryLabelOf), r._event.venue && r._event.venue.name, r._event.venue && r._event.venue.city]}
+          filterKey={filter}
+          rowProps={(r) => ({ "data-event-row": r.id })}
+        />
       )}
     </div>
   );
