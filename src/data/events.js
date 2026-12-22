@@ -179,6 +179,17 @@ export async function loadEvents() {
   return { events: data || [] };
 }
 
+// Le nombre de participants de chaque événement (SQL 9, fonction réservée au personnel ; la table des participations reste fermée) :
+// { counts: { [id de l'événement]: { going (niveaux 2 et 3 : « y vont »), maybe (niveau 1 : « peut-être ») } } } ou { error } (par exemple tant que le script n'est pas lancé : la colonne montre alors un tiret).
+export async function loadEventParticipationCounts() {
+  const { data, error } = await supabase.rpc("get_event_participation_counts");
+  if (error) {
+    console.error("loadEventParticipationCounts:", error);
+    return { error: error.message };
+  }
+  return { counts: Object.fromEntries((data || []).map((r) => [r.event_id, { going: r.going_count || 0, maybe: r.maybe_count || 0 }])) };
+}
+
 // Recherche d'un lieu par son nom (ou sa commune), pour le choisir dans le formulaire : { venues } ou { error }. 12 résultats au plus.
 export async function searchVenuesForEvent(text) {
   const q = normalizeSearchText(String(text || "").trim());

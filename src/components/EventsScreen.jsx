@@ -33,8 +33,7 @@ import {
   setEventStatus,
   deleteEvent,
   uploadEventImage,
-  removeEventImage,
-} from "../data/events.js";
+  removeEventImage, loadEventParticipationCounts } from "../data/events.js";
 
 // Database → Événements : les concerts et soirées DJ affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
 // Chaque événement est dans un lieu de BibAtlas OU à « un autre endroit » (un carnaval dans une ville, un marché de Noël…), jamais les deux ;
@@ -499,10 +498,13 @@ export function EventsScreen({ myUserId }) {
   const [filter, setFilter] = useState("upcoming");
   // Les modifications de la liste des catégories (noms renommés, éléments ajoutés), pour afficher les bons noms.
   const [categoryChanges, setCategoryChanges] = useState([]);
+  // Le nombre de participants par événement (SQL 9) ; null tant que la lecture n'a pas réussi (script pas lancé) : la colonne montre alors un tiret.
+  const [counts, setCounts] = useState(null);
 
   const refresh = () =>
-    Promise.all([loadEvents(), loadCustomListItems(EVENT_CATEGORY_LIST.key)]).then(([r, changes]) => {
+    Promise.all([loadEvents(), loadCustomListItems(EVENT_CATEGORY_LIST.key), loadEventParticipationCounts()]).then(([r, changes, c]) => {
       setCategoryChanges(changes);
+      setCounts(c.counts || null);
       if (r.error) setLoadError(r.error);
       else {
         setLoadError(null);
@@ -557,7 +559,7 @@ export function EventsScreen({ myUserId }) {
     .filter((e) => (filter === "all" ? true : filter === "upcoming" ? eventEndMs(e) > now : eventEndMs(e) <= now))
     .map((e) => {
       const where = eventPlaceLines(e);
-      return { ...e, _event: e, _where: where, where: [where.name, where.city].filter(Boolean).join(" "), status: eventStatus(e), visible: e.status !== "hidden" ? 1 : 0 };
+      return { ...e, _event: e, _where: where, where: [where.name, where.city].filter(Boolean).join(" "), status: eventStatus(e), visible: e.status !== "hidden" ? 1 : 0, participants: counts ? (counts[e.id] ? counts[e.id].going : 0) : null };
     });
 
   // Dates : « Date(s) » ; catégories : sous le titre, une petite pastille grise par catégorie, dans l'ordre de l'événement.
@@ -613,6 +615,21 @@ export function EventsScreen({ myUserId }) {
         );
       },
     },
+    {
+      // « y vont » (niveaux 2 et 3) en gras, « peut-être » dessous en gris ; un tiret quand il n'y a personne ou quand le nombre n'est pas lisible.
+      key: "participants",
+      label: "Participants",
+      render: (r) => {
+        const c = counts && counts[r.id];
+        if (!c) return <span data-participants="none" style={{ color: MUTED }}>—</span>;
+        return (
+          <div data-participants={c.going} style={{ whiteSpace: "nowrap" }}>
+            <div style={{ fontSize: "13px", fontWeight: 700, color: INK, fontVariantNumeric: "tabular-nums" }}>{c.going}</div>
+            {c.maybe > 0 && <div style={{ fontSize: "12px", color: MUTED }}>{c.maybe} peut-être</div>}
+          </div>
+        );
+      },
+    },
     { key: "status", label: "Statut", render: (r) => <StatusPill status={r.status} /> },
     {
       key: "visible",
@@ -647,7 +664,7 @@ export function EventsScreen({ myUserId }) {
           items={rows}
           allColumns={columns}
           forcedKeys={["title", "status"]}
-          defaultVisibleKeys={["starts_at", "title", "where", "status", "visible"]}
+          defaultVisibleKeys={["starts_at", "title", "where", "participants", "status", "visible"]}
           storageKey="events"
           defaultSort={{ key: "starts_at", dir: filter === "upcoming" ? 1 : -1 }}
           onRowClick={(r) => setEditing(r._event)}
