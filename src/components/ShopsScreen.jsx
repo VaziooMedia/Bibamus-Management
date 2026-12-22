@@ -93,6 +93,7 @@ export function ShopsScreen({ myUserId }) {
             storageKey="shops"
             onRowClick={setSelected}
             onAdd={() => setCreating(true)}
+            addLabel="Nouveau shop"
             searchPlaceholder="Rechercher Shops"
             extraSearchFields={alternateNameSearchFields}
             filterKey={activeFilter}

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { STATUSES } from "./StatusSelector.jsx";
 import { normalizeSearchText } from "../utils.js";
+import { RoundAddButton } from "./RoundAddButton.jsx";
 
 // allColumns: [{ key, label, render? }] — la liste complète des colonnes possibles.
 // forcedKeys: clés toujours affichées, non désactivables (ex. ["name", "status"]).
@@ -16,8 +17,8 @@ const COMPACT_COLUMN_KEYS = ["status", "visible", "certificationLevel"];
 // Options facultatives (les autres écrans ne s'en servent pas) :
 //   defaultSort : { key, dir } le tri du premier affichage (1 = croissant, -1 = décroissant), quand aucun tri mémorisé ne s'applique ; sans lui, la première colonne en croissant
 //   rowProps    : (item) -> attributs ajoutés à la ligne du tableau (ex. un attribut data-…)
-//   roundAdd    : le bouton d'ajout est un « + » rond au lieu du « + » carré ; addLabel = son nom lu par les lecteurs d'écran
-export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKeys, onRowClick, onAdd, searchPlaceholder = "Rechercher...", storageKey, extraSearchFields, filterKey, defaultSort, rowProps, roundAdd, addLabel = "Ajouter" }) {
+//   addLabel    : le nom du bouton d'ajout (un « + » rond, voir RoundAddButton), lu par les lecteurs d'écran (« Nouveau lieu »)
+export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKeys, onRowClick, onAdd, searchPlaceholder = "Rechercher...", storageKey, extraSearchFields, filterKey, defaultSort, rowProps, addLabel = "Ajouter" }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(100);
@@ -278,36 +279,7 @@ export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKe
           </select>
         </div>
         <div style={{ fontSize: "13px", color: "#8792A6" }}>{filtered.length} résultat{filtered.length > 1 ? "s" : ""}</div>
-        {onAdd && roundAdd && (
-          <button
-            onClick={onAdd}
-            title={addLabel}
-            aria-label={addLabel}
-            style={{ width: "40px", height: "40px", borderRadius: "50%", background: "#39FF66", border: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0D1B2A" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </button>
-        )}
-        {onAdd && !roundAdd && (
-          <button
-            onClick={onAdd}
-            style={{
-              background: "#39FF66",
-              border: "none",
-              borderRadius: "8px",
-              padding: "10px 16px",
-              color: "#0D1B2A",
-              cursor: "pointer",
-              fontSize: "14px",
-              fontWeight: 800,
-            }}
-          >
-            +
-          </button>
-        )}
+        {onAdd && <RoundAddButton onClick={onAdd} label={addLabel} />}
       </div>
       {pagination && <div style={{ marginBottom: "14px" }}>{pagination}</div>}
       <table>
