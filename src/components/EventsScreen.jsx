@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PageTitle } from "./PageTitle.jsx";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
-import { normalizeSearchText } from "../utils.js";
 import { SimpleListField } from "./SimpleListField.jsx";
 import { AddressAutocomplete } from "./AddressAutocomplete.jsx";
+import { DataTable } from "./DataTable.jsx";
 import { COUNTRY_ISO_CODES } from "../constants.js";
 import { EVENT_CATEGORY_LIST, itemLabelResolver } from "../data/customLists.js";
 import { loadCustomListItems } from "../data/sharedDirectories.js";
@@ -20,6 +20,8 @@ import {
   formatEventDay,
   formatEventShortDay,
   formatEventTime,
+  formatEventDateLine,
+  formatEventNumericDay,
   eventDayKey,
   eventHasHours,
   TIME_MODES,
@@ -49,9 +51,6 @@ const RED = "#FF3B4E";
 const CYAN = "#00C8FF";
 const AMBER = "#FFB020";
 const BG = "#0D1B2A";
-
-// Quand | Événement | Lieu | Statut | Visible | ›
-const COLUMNS = "160px minmax(150px, 1.2fr) minmax(150px, 1fr) 88px 86px 14px";
 
 const inputStyle = { width: "100%", boxSizing: "border-box", padding: "9px 10px", borderRadius: "8px", border: `2px solid ${BORDER}`, background: BG, color: INK, fontSize: "13px" };
 const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", padding: "10px 18px", fontWeight: 700, fontSize: "13px", color: BG, cursor: "pointer" };
@@ -87,18 +86,19 @@ function formFromEvent(e) {
   };
 }
 
-// Jour et heures d'un événement, en heure de Belgique : « 21:00 → 23:30 », ou avec le jour de fin quand il n'est pas le même.
-// Sans heures : « Toute la journée », « Toute la soirée » ou « Journée + soirée », suivi du dernier jour quand il y en a plusieurs (« Toute la journée → 16 févr. »).
+// Colonne « Date(s) » de la liste, en heure de Belgique : le jour en entier et la date en chiffres (« Samedi 26/12/2026 »), puis en dessous les heures :
+// « 21:00 → 23:30 », ou avec la date de fin quand elle n'est pas le même jour (« 22:00 → 26/12/2026 03:00 »).
+// Sans heures : « Toute la journée », « Toute la soirée » ou « Journée + soirée », suivi de la date du dernier jour quand il y en a plusieurs (« Journée + soirée → 16/02/2027 »).
 function whenLines(event) {
-  const day = formatEventDay(event.starts_at);
+  const day = formatEventDateLine(event.starts_at);
   if (!eventHasHours(event)) {
     const { last } = daysFromEvent(event);
-    return { day, time: last ? `${timeModeLabel(event.time_mode)} → ${formatEventShortDay(dayInputToIso(last))}` : timeModeLabel(event.time_mode) };
+    return { day, time: last ? `${timeModeLabel(event.time_mode)} → ${formatEventNumericDay(dayInputToIso(last))}` : timeModeLabel(event.time_mode) };
   }
   const start = formatEventTime(event.starts_at);
   if (!event.ends_at) return { day, time: `À ${start}` };
   const sameDay = eventDayKey(event.ends_at) === eventDayKey(event.starts_at);
-  return { day, time: sameDay ? `${start} → ${formatEventTime(event.ends_at)}` : `${start} → ${formatEventShortDay(event.ends_at)} ${formatEventTime(event.ends_at)}` };
+  return { day, time: sameDay ? `${start} → ${formatEventTime(event.ends_at)}` : `${start} → ${formatEventNumericDay(event.ends_at)} ${formatEventTime(event.ends_at)}` };
 }
 
 function StatusPill({ status }) {
@@ -497,10 +497,6 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   );
 }
 
-function HeaderCell({ children, align }) {
-  return <div style={{ fontSize: "10.5px", fontWeight: 700, color: MUTED, textTransform: "uppercase", letterSpacing: "0.4px", lineHeight: 1.25, textAlign: align }}>{children}</div>;
-}
-
 const FILTERS = [
   { value: "upcoming", label: "À venir" },
   { value: "past", label: "Passés" },
@@ -514,7 +510,6 @@ export function EventsScreen({ myUserId }) {
   const [editing, setEditing] = useState(null); // null | "new" | un événement
   const [busyId, setBusyId] = useState(null);
   const [filter, setFilter] = useState("upcoming");
-  const [search, setSearch] = useState("");
   // Les modifications de la liste des catégories (noms renommés, éléments ajoutés), pour afficher les bons noms.
   const [categoryChanges, setCategoryChanges] = useState([]);
 
@@ -568,56 +563,86 @@ export function EventsScreen({ myUserId }) {
 
   const now = Date.now();
   const categoryLabelOf = itemLabelResolver(EVENT_CATEGORY_LIST, categoryChanges);
-  const q = normalizeSearchText(search.trim());
-  const shown = (events || [])
-    .filter((e) => (filter === "all" ? true : filter === "upcoming" ? eventEndMs(e) > now : eventEndMs(e) <= now))
-    .filter((e) => !q || normalizeSearchText([e.title, e.venue && e.venue.name, e.venue && e.venue.city, e.place_name, e.place_city, e.place_street].filter(Boolean).join(" ")).includes(q))
-    .sort((a, b) => (filter === "upcoming" ? new Date(a.starts_at) - new Date(b.starts_at) : new Date(b.starts_at) - new Date(a.starts_at)));
 
-  const emptyText = q
-    ? "Aucun événement ne correspond à cette recherche."
-    : filter === "upcoming"
-      ? "Aucun événement à venir. Clique sur « Nouvel événement » pour en ajouter un."
-      : filter === "past"
-        ? "Aucun événement passé."
-        : "Aucun événement pour le moment. Clique sur « Nouvel événement » pour créer le premier.";
+  // Une ligne du tableau = l'événement (`_event`, tel que la base le renvoie) + les valeurs qui servent à trier et à chercher.
+  // `status` est ici le statut calculé (En cours / À venir / Terminé / Masqué) et `visible` l'interrupteur (1 = visible dans l'app).
+  const rows = (events || [])
+    .filter((e) => (filter === "all" ? true : filter === "upcoming" ? eventEndMs(e) > now : eventEndMs(e) <= now))
+    .map((e) => {
+      const where = eventPlaceLines(e);
+      return { ...e, _event: e, _where: where, where: [where.name, where.city].filter(Boolean).join(" "), status: eventStatus(e), visible: e.status !== "hidden" ? 1 : 0 };
+    });
+
+  // Dates : « Date(s) » ; catégories : une pastille par catégorie, dans l'ordre de l'événement.
+  const columns = [
+    {
+      key: "starts_at",
+      label: "Date(s)",
+      render: (r) => {
+        const when = whenLines(r._event);
+        return (
+          <div style={{ whiteSpace: "nowrap" }}>
+            <div style={{ fontSize: "13px", fontWeight: 700, color: INK }}>{when.day}</div>
+            <div style={{ fontSize: "12px", color: MUTED, fontVariantNumeric: "tabular-nums" }}>{when.time}</div>
+          </div>
+        );
+      },
+    },
+    { key: "title", label: "Événement", render: (r) => <span style={{ fontWeight: 700 }}>{r.title}</span> },
+    {
+      key: "categories",
+      label: "Catégories",
+      render: (r) =>
+        r.categories && r.categories.length > 0 ? (
+          <div data-event-categories style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
+            {r.categories.map((code) => (
+              <span key={code} style={{ background: GREEN, borderRadius: "999px", padding: "3px 10px", fontSize: "11.5px", fontWeight: 600, color: BG, whiteSpace: "nowrap" }}>
+                {categoryLabelOf(code)}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span data-no-category style={{ fontSize: "12px", color: AMBER, fontWeight: 600 }}>Sans catégorie</span>
+        ),
+    },
+    {
+      key: "where",
+      label: "Lieu",
+      render: (r) => {
+        const problem = r.status !== "hidden" && r._event.venue_id ? venueProblem(r._event.venue) : null;
+        return (
+          <div style={{ minWidth: 0 }}>
+            <div data-event-where style={{ fontSize: "13px", color: INK }}>{r._where.name || "—"}</div>
+            {r._where.city && <div style={{ fontSize: "12px", color: MUTED }}>{r._where.city}</div>}
+            {problem && (
+              <div data-venue-problem title={problem} style={{ fontSize: "11.5px", color: AMBER, fontWeight: 600 }}>
+                Pas visible dans l'app (lieu)
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
+    { key: "status", label: "Statut", render: (r) => <StatusPill status={r.status} /> },
+    {
+      key: "visible",
+      label: "Visible",
+      render: (r) => (
+        <div onClick={(ev) => ev.stopPropagation()} style={{ display: "inline-block", opacity: busyId === r.id ? 0.6 : 1 }}>
+          <OnOffSwitch on={r.visible === 1} onChange={(v) => !busyId && flip(r._event, v)} label={`Visible : ${r.title}`} />
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div>
-      <PageTitle>Événements</PageTitle>
-      <p style={{ fontSize: "12.5px", color: MUTED, margin: "8px 0 22px" }}>
-        Concerts, soirées DJ, soupers… affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
-        <br />
-        Un événement apparaît dans l'app s'il est visible, dans un lieu visible et placé sur la carte (ou à un autre endroit), et pas encore terminé.
-      </p>
+      <div style={{ marginBottom: "24px" }}>
+        <PageTitle>Événements</PageTitle>
+      </div>
 
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "14px", maxWidth: "1100px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          <div role="radiogroup" aria-label="Période" style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden" }}>
-            {FILTERS.map((x) => {
-              const selected = filter === x.value;
-              return (
-                <button
-                  key={x.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setFilter(x.value)}
-                  style={{ border: "none", padding: "8px 14px", fontWeight: 700, fontSize: "12.5px", cursor: selected ? "default" : "pointer", background: selected ? GREEN : "transparent", color: selected ? BG : INK }}
-                >
-                  {x.label}
-                </button>
-              );
-            })}
-          </div>
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>
-            Chercher
-            <input value={search} onChange={(e) => setSearch(e.target.value)} style={{ ...inputStyle, width: "220px" }} aria-label="Chercher un événement" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck="false" />
-          </label>
-        </div>
-        <button onClick={() => setEditing("new")} style={primaryButton}>
-          + Nouvel événement
-        </button>
+      <div style={{ marginBottom: "14px" }}>
+        <Segmented value={filter} options={FILTERS} onChange={setFilter} label="Période" />
       </div>
 
       {actionError && <p role="alert" style={{ fontSize: "12.5px", color: RED, margin: "0 0 10px" }}>{actionError}</p>}
@@ -626,61 +651,24 @@ export function EventsScreen({ myUserId }) {
         <p role="alert" style={{ color: RED, fontSize: "13px" }}>Impossible de charger les événements : {loadError}</p>
       ) : !events ? (
         <p style={{ color: MUTED }}>Chargement...</p>
-      ) : shown.length === 0 ? (
-        <div style={{ background: CARD, borderRadius: "12px", padding: "24px", color: MUTED, fontSize: "14px", maxWidth: "1100px" }}>{emptyText}</div>
       ) : (
-        <div style={{ overflowX: "auto", maxWidth: "1100px" }}>
-          <div style={{ minWidth: "768px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: COLUMNS, gap: "10px", padding: "0 12px 8px", alignItems: "end" }}>
-              <HeaderCell>Quand</HeaderCell>
-              <HeaderCell>Événement</HeaderCell>
-              <HeaderCell>Lieu</HeaderCell>
-              <HeaderCell>Statut</HeaderCell>
-              <HeaderCell>Visible</HeaderCell>
-              <HeaderCell>{""}</HeaderCell>
-            </div>
-            {shown.map((e) => {
-              const when = whenLines(e);
-              const where = eventPlaceLines(e);
-              const problem = e.status !== "hidden" && e.venue_id ? venueProblem(e.venue) : null;
-              return (
-                <div
-                  key={e.id}
-                  data-event-row={e.id}
-                  onClick={() => setEditing(e)}
-                  style={{ display: "grid", gridTemplateColumns: COLUMNS, gap: "10px", alignItems: "center", background: CARD, borderRadius: "10px", padding: "10px 12px", marginBottom: "6px", cursor: "pointer", opacity: busyId === e.id ? 0.6 : 1 }}
-                >
-                  <div>
-                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: INK }}>{when.day}</div>
-                    <div style={{ fontSize: "12px", color: MUTED, fontVariantNumeric: "tabular-nums" }}>{when.time}</div>
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: "13.5px", fontWeight: 700, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.title}</div>
-                    {eventCategoriesText(e, categoryLabelOf) ? (
-                      <div style={{ fontSize: "12px", color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{eventCategoriesText(e, categoryLabelOf)}</div>
-                    ) : (
-                      <div data-no-category style={{ fontSize: "12px", color: AMBER, fontWeight: 600 }}>Sans catégorie</div>
-                    )}
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div data-event-where style={{ fontSize: "13px", color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.name || "—"}</div>
-                    {where.city && <div style={{ fontSize: "12px", color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{where.city}</div>}
-                    {problem && (
-                      <div data-venue-problem title={problem} style={{ fontSize: "11.5px", color: AMBER, fontWeight: 600 }}>
-                        Pas visible dans l'app (lieu)
-                      </div>
-                    )}
-                  </div>
-                  <StatusPill status={eventStatus(e)} />
-                  <div onClick={(ev) => ev.stopPropagation()}>
-                    <OnOffSwitch on={e.status !== "hidden"} onChange={(v) => flip(e, v)} label={`Visible : ${e.title}`} />
-                  </div>
-                  <span aria-hidden="true" style={{ color: CYAN, fontSize: "16px", fontWeight: 700, textAlign: "right" }}>›</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <DataTable
+          key={filter}
+          items={rows}
+          allColumns={columns}
+          forcedKeys={["title", "status"]}
+          defaultVisibleKeys={["starts_at", "title", "categories", "where", "status", "visible"]}
+          storageKey="events"
+          defaultSort={{ key: "starts_at", dir: filter === "upcoming" ? 1 : -1 }}
+          onRowClick={(r) => setEditing(r._event)}
+          onAdd={() => setEditing("new")}
+          roundAdd
+          addLabel="Nouvel événement"
+          searchPlaceholder="Rechercher Événements"
+          extraSearchFields={(r) => [formatEventDateLine(r.starts_at), EVENT_STATUSES[r.status].label, r.place_name, r.place_city, r.place_street, ...(r.categories || []).map(categoryLabelOf), r._event.venue && r._event.venue.name, r._event.venue && r._event.venue.city]}
+          filterKey={filter}
+          rowProps={(r) => ({ "data-event-row": r.id })}
+        />
       )}
     </div>
   );

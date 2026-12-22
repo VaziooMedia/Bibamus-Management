@@ -13,7 +13,11 @@ import { normalizeSearchText } from "../utils.js";
 // gagné sur les colonnes à contenu variable (Nom, Pays, Commune).
 const COMPACT_COLUMN_KEYS = ["status", "visible", "certificationLevel"];
 
-export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKeys, onRowClick, onAdd, searchPlaceholder = "Rechercher...", storageKey, extraSearchFields, filterKey }) {
+// Options facultatives (les autres écrans ne s'en servent pas) :
+//   defaultSort : { key, dir } le tri du premier affichage (1 = croissant, -1 = décroissant), quand aucun tri mémorisé ne s'applique ; sans lui, la première colonne en croissant
+//   rowProps    : (item) -> attributs ajoutés à la ligne du tableau (ex. un attribut data-…)
+//   roundAdd    : le bouton d'ajout est un « + » rond au lieu du « + » carré ; addLabel = son nom lu par les lecteurs d'écran
+export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKeys, onRowClick, onAdd, searchPlaceholder = "Rechercher...", storageKey, extraSearchFields, filterKey, defaultSort, rowProps, roundAdd, addLabel = "Ajouter" }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(100);
@@ -57,8 +61,14 @@ export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKe
     return null;
   };
   const savedSort = readSavedSort();
-  const [sortKey, setSortKeyState] = useState(() => (savedSort && columns.some((c) => c.key === savedSort.key) ? savedSort.key : columns[0]?.key));
-  const [sortDir, setSortDirState] = useState(() => (savedSort && columns.some((c) => c.key === savedSort.key) ? savedSort.dir : 1));
+  const initialSort =
+    savedSort && columns.some((c) => c.key === savedSort.key)
+      ? savedSort
+      : defaultSort && columns.some((c) => c.key === defaultSort.key)
+        ? defaultSort
+        : { key: columns[0]?.key, dir: 1 };
+  const [sortKey, setSortKeyState] = useState(initialSort.key);
+  const [sortDir, setSortDirState] = useState(initialSort.dir);
 
   const persistSort = (key, dir) => {
     if (!storageKey) return;
@@ -268,7 +278,20 @@ export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKe
           </select>
         </div>
         <div style={{ fontSize: "13px", color: "#8792A6" }}>{filtered.length} résultat{filtered.length > 1 ? "s" : ""}</div>
-        {onAdd && (
+        {onAdd && roundAdd && (
+          <button
+            onClick={onAdd}
+            title={addLabel}
+            aria-label={addLabel}
+            style={{ width: "40px", height: "40px", borderRadius: "50%", background: "#39FF66", border: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0D1B2A" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+        )}
+        {onAdd && !roundAdd && (
           <button
             onClick={onAdd}
             style={{
@@ -316,6 +339,7 @@ export function DataTable({ items, allColumns, forcedKeys = [], defaultVisibleKe
             <tr
               key={item.id}
               onClick={() => onRowClick(item)}
+              {...(rowProps ? rowProps(item) : {})}
               style={{ borderBottom: "1px solid #16273D", cursor: "pointer" }}
               onMouseEnter={(e) => (e.currentTarget.style.background = "#16273D")}
               onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
