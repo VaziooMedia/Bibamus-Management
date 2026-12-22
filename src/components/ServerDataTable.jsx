@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { RoundAddButton } from "./RoundAddButton.jsx";
 
 // Ces 3 colonnes affichent toujours un contenu de taille fixe (badge, pastille, icône) — on les
 // réduit au strict minimum (largeur 1% + pas de retour à la ligne, un classique HTML pour
@@ -11,7 +12,8 @@ const COMPACT_COLUMN_KEYS = ["status", "visible", "certificationLevel"];
 // refreshKey: changez cette valeur pour forcer un rechargement (ex. après une catégorie changée ailleurs)
 // storageKey: si fourni, le choix de colonnes est mémorisé (localStorage) et retrouvé après un
 // rafraîchissement de la page — propre à chaque tableau, pas partagé entre eux.
-export function ServerDataTable({ allColumns, forcedKeys = [], defaultVisibleKeys, fetchPage, onRowClick, onAdd, searchPlaceholder = "Rechercher...", pageSize: initialPageSize = 100, refreshKey, filterKey, storageKey }) {
+// addLabel: le nom du bouton d'ajout (un « + » rond, voir RoundAddButton), lu par les lecteurs d'écran.
+export function ServerDataTable({ allColumns, forcedKeys = [], defaultVisibleKeys, fetchPage, onRowClick, onAdd, searchPlaceholder = "Rechercher...", pageSize: initialPageSize = 100, refreshKey, filterKey, storageKey, addLabel = "Ajouter" }) {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [visibleKeys, setVisibleKeysState] = useState(() => {
@@ -247,14 +249,7 @@ export function ServerDataTable({ allColumns, forcedKeys = [], defaultVisibleKey
         <div style={{ fontSize: "13px", color: "#8792A6" }}>
           {total} résultat{total > 1 ? "s" : ""}
         </div>
-        {onAdd && (
-          <button
-            onClick={onAdd}
-            style={{ background: "#39FF66", border: "none", borderRadius: "8px", padding: "10px 16px", color: "#0D1B2A", cursor: "pointer", fontSize: "14px", fontWeight: 800 }}
-          >
-            +
-          </button>
-        )}
+        {onAdd && <RoundAddButton onClick={onAdd} label={addLabel} />}
       </div>
 
       {pagination && <div style={{ marginBottom: "14px" }}>{pagination}</div>}

@@ -117,6 +117,7 @@ export function BreweriesScreen({ initialBreweryId, onInitialBreweryOpened, myUs
             storageKey="producteurs"
             onRowClick={setSelected}
             onAdd={() => setCreating(true)}
+            addLabel="Nouveau producteur"
             searchPlaceholder="Rechercher Producteurs"
             extraSearchFields={alternateNameSearchFields}
             filterKey={activeFilter}
@@ -214,6 +215,7 @@ export function BrandsScreen({ initialBrandId, onInitialBrandOpened, myUserId } 
             storageKey="marques"
             onRowClick={setSelected}
             onAdd={() => setCreating(true)}
+            addLabel="Nouvelle marque"
             searchPlaceholder="Rechercher Marques"
             extraSearchFields={alternateNameSearchFields}
             filterKey={activeFilter}

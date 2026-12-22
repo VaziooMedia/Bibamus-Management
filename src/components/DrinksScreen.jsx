@@ -149,6 +149,7 @@ export function DrinksScreen({ initialDrinkId, onInitialDrinkOpened, myUserId } 
         fetchPage={fetchPage}
         onRowClick={setSelected}
         onAdd={() => setCreating(true)}
+        addLabel="Nouveau produit"
         searchPlaceholder="Rechercher Produits"
         refreshKey={refreshKey}
         filterKey={`${selectedType}-${activeFilter}`}

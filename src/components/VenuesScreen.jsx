@@ -84,6 +84,7 @@ export function VenuesScreen({ initialVenueId, onInitialVenueOpened, myUserId } 
             storageKey="etablissements"
             onRowClick={setSelected}
             onAdd={() => setCreating(true)}
+            addLabel="Nouveau lieu"
             searchPlaceholder="Rechercher Lieux"
             extraSearchFields={alternateNameSearchFields}
             filterKey={activeFilter}

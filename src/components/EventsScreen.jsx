@@ -613,7 +613,6 @@ export function EventsScreen({ myUserId }) {
           defaultSort={{ key: "starts_at", dir: filter === "upcoming" ? 1 : -1 }}
           onRowClick={(r) => setEditing(r._event)}
           onAdd={() => setEditing("new")}
-          roundAdd
           addLabel="Nouvel événement"
           searchPlaceholder="Rechercher Événements"
           extraSearchFields={(r) => [formatEventDateLine(r.starts_at), EVENT_STATUSES[r.status].label, r.place_name, r.place_city, r.place_street, ...(r.categories || []).map(categoryLabelOf), r._event.venue && r._event.venue.name, r._event.venue && r._event.venue.city]}
