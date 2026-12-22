@@ -22,6 +22,8 @@ const DATABASE_ITEMS = [
   { key: "breweries", label: "Producteurs" },
   // Shops : points de vente de boissons à emporter (supermarchés, négociants, boutiques en ligne…), table `shops_directory`.
   { key: "shops", label: "Shops" },
+  // Événements : concerts et soirées DJ affichés dans BibaCal (bouton « Cal » de l'accueil de l'app), table `events_directory`.
+  { key: "events", label: "Événements" },
   { key: "users", label: "Utilisateurs" },
   { key: "reports", label: "Signalements" },
   // Absent de la vraie liste donnée par l'utilisateur, mais gardé ici pour ne pas perdre l'accès

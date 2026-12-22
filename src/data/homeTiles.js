@@ -11,7 +11,7 @@ import { supabase } from "../supabaseClient.js";
 // côté app, bibamus-web/src/data/homeTiles.js).
 export const HOME_TILES = [
   { key: "club", name: "Club", subtitle: "Tes Clubs privés et publics", hasScreen: true, fallback: "active" },
-  { key: "cal", name: "Cal", subtitle: "Agenda des events autour de vous", hasScreen: false, fallback: "soon" },
+  { key: "cal", name: "Cal", subtitle: "Agenda des events autour de vous", hasScreen: true, fallback: "soon" },
   { key: "play", name: "Play", subtitle: "Jeux et défis autour d'un verre", hasScreen: true, fallback: "soon" },
   { key: "meet", name: "Meet", subtitle: "Découvrir et rencontrer des Bibax", hasScreen: true, fallback: "soon" },
   { key: "care", name: "Care", subtitle: "Suivi santé", hasScreen: false, fallback: "soon" },

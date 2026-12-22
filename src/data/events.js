@@ -1,0 +1,202 @@
+import { supabase } from "../supabaseClient.js";
+import { normalizeSearchText } from "../utils.js";
+
+/* ---------------- ÉVÉNEMENTS (BIBACAL) ----------------
+   Table `events_directory` (voir docs/DATABASE.md de bibamus-web, « BibaCal ») : un événement festif (concert, soirée DJ…) dans un lieu de la base `public_venues`.
+   Lecture et écriture : rôles editor, super_editor, moderator, admin et super_admin (règles `events_select`, `events_staff_insert/update/delete`).
+   L'app publique ne lit jamais cette table directement : elle passe par la fonction `get_nearby_events`, qui ne renvoie que les événements « published »
+   des lieux visibles dans l'app et ayant une position sur la carte, encore à venir ou en cours.
+   Les heures s'encodent et s'affichent en heure de Belgique (comme dans l'app), quel que soit le fuseau de l'ordinateur. */
+
+// Mêmes codes que BIBACAL_CATEGORIES dans l'app (bibamus-web/src/data/bibaCal.js). Une catégorie inconnue s'affiche telle quelle.
+export const EVENT_CATEGORIES = [
+  { value: "concert", label: "Concert" },
+  { value: "dj", label: "Soirée DJ" },
+];
+
+export const eventCategoryLabel = (value) => (EVENT_CATEGORIES.find((c) => c.value === value) || {}).label || value;
+
+// Statuts d'un lieu que `get_nearby_events` laisse passer : un événement dans un lieu d'un autre statut n'apparaît pas dans BibaCal.
+const VISIBLE_VENUE_STATUSES = ["to_process", "to_fix", "complete"];
+
+// Même règle que l'app : un événement reste en ligne jusqu'à sa fin, ou 6 h après son début quand il n'a pas de fin.
+const NO_END_GRACE_MS = 6 * 60 * 60 * 1000;
+
+export const EVENT_STATUSES = {
+  live: { label: "En cours", color: "#39FF66" },
+  upcoming: { label: "À venir", color: "#00C8FF" },
+  over: { label: "Terminé", color: "#8792A6" },
+  hidden: { label: "Masqué", color: "#FFB020" },
+};
+
+export const eventEndMs = (event) => (event.ends_at ? new Date(event.ends_at).getTime() : new Date(event.starts_at).getTime() + NO_END_GRACE_MS);
+
+// Statut calculé : ce que verront les utilisateurs maintenant. « Masqué » prime sur les dates.
+export function eventStatus(event, now = new Date()) {
+  if (event.status === "hidden") return "hidden";
+  if (eventEndMs(event) <= now.getTime()) return "over";
+  if (new Date(event.starts_at) > now) return "upcoming";
+  return "live";
+}
+
+// Ce qui empêche un événement publié d'apparaître dans BibaCal à cause de son lieu : un message en français, ou null.
+export function venueProblem(venue) {
+  if (!venue) return "Lieu introuvable.";
+  if (!VISIBLE_VENUE_STATUSES.includes(venue.status)) return "Ce lieu n'est pas visible dans l'app : l'événement n'apparaîtra pas dans BibaCal.";
+  if (venue.lat == null || venue.lng == null) return "Ce lieu n'a pas de position sur la carte : l'événement n'apparaîtra pas dans BibaCal.";
+  return null;
+}
+
+/* ---------------- HEURE DE BELGIQUE ---------------- */
+
+const TIME_ZONE = "Europe/Brussels";
+const zoneParts = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+function partsOf(date) {
+  const p = {};
+  zoneParts.formatToParts(date).forEach((x) => {
+    p[x.type] = x.value;
+  });
+  return p;
+}
+
+// Décalage (en ms) de l'heure de Belgique par rapport à UTC à cet instant (3 600 000 l'hiver, 7 200 000 l'été).
+function zoneOffsetMs(date) {
+  const p = partsOf(date);
+  const asUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second));
+  return asUtc - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+// ISO (base) → valeur d'un champ « datetime-local » en heure de Belgique (« 2026-12-24T21:00 »).
+export function toBrusselsInput(iso) {
+  if (!iso) return "";
+  const p = partsOf(new Date(iso));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+// Valeur d'un champ « datetime-local » lue comme une heure de Belgique → ISO (base) ; null si vide ou illisible.
+export function fromBrusselsInput(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value || "");
+  if (!m) return null;
+  const wall = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  let ts = wall - zoneOffsetMs(new Date(wall));
+  const again = zoneOffsetMs(new Date(ts)); // autour du passage heure d'été / heure d'hiver, le premier décalage peut être le mauvais
+  if (wall - again !== ts) ts = wall - again;
+  return new Date(ts).toISOString();
+}
+
+const dayFormat = new Intl.DateTimeFormat("fr-BE", { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const timeFormat = new Intl.DateTimeFormat("fr-BE", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+const shortDayFormat = new Intl.DateTimeFormat("fr-BE", { timeZone: TIME_ZONE, day: "numeric", month: "short" });
+
+export const formatEventDay = (iso) => dayFormat.format(new Date(iso));
+export const formatEventShortDay = (iso) => shortDayFormat.format(new Date(iso));
+// Jour (heure de Belgique) d'une date ISO, « 2026-12-24 » : sert à savoir si deux dates tombent le même jour.
+export const eventDayKey = (iso) => toBrusselsInput(iso).slice(0, 10);
+export const formatEventTime = (iso) => timeFormat.format(new Date(iso));
+
+/* ---------------- LECTURE ET ÉCRITURE ---------------- */
+
+const VENUE_COLUMNS = "id, name, city, address, status, lat, lng";
+const EVENT_SELECT = `*, venue:public_venues(${VENUE_COLUMNS})`;
+
+// Tous les événements, avec leur lieu : { events } ou { error }. Le tri se fait dans l'écran.
+export async function loadEvents() {
+  const { data, error } = await supabase.from("events_directory").select(EVENT_SELECT).order("starts_at", { ascending: false });
+  if (error) {
+    console.error("loadEvents:", error);
+    return { error: error.message };
+  }
+  return { events: data || [] };
+}
+
+// Recherche d'un lieu par son nom (ou sa commune), pour le choisir dans le formulaire : { venues } ou { error }. 12 résultats au plus.
+export async function searchVenuesForEvent(text) {
+  const q = normalizeSearchText(String(text || "").trim());
+  if (q.length < 2) return { venues: [] };
+  const { data, error } = await supabase.from("public_venues").select(VENUE_COLUMNS).ilike("search_text", `%${q}%`).order("name").limit(12);
+  if (error) {
+    console.error("searchVenuesForEvent:", error);
+    return { error: error.message };
+  }
+  return { venues: data || [] };
+}
+
+// Message d'erreur de la base en français quand c'est un refus d'accès ; sinon le message tel quel.
+const readable = (error, action = "Modification") => (/row-level security|permission denied/i.test(error.message || "") ? `${action} refusée : ton compte n'a pas les droits nécessaires.` : error.message);
+
+const isHttps = (value) => {
+  try {
+    return new URL(String(value).trim()).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+// Contrôle des champs du formulaire avant l'envoi (la base refait les mêmes contrôles) : renvoie un message en français ou null.
+// `starts_at` et `ends_at` sont déjà des dates ISO (ou vides).
+export function validateEvent(f) {
+  if (!String(f.title || "").trim()) return "Le titre est obligatoire.";
+  if (!f.category) return "Choisis une catégorie.";
+  if (!f.venue_id) return "Choisis un lieu.";
+  if (!f.starts_at) return "Le début est obligatoire.";
+  if (f.ends_at && new Date(f.ends_at) <= new Date(f.starts_at)) return "La fin doit être postérieure au début.";
+  if (String(f.link_url || "").trim() && !isHttps(f.link_url)) return "Le lien doit commencer par https://";
+  return null;
+}
+
+const clean = (f) => ({
+  venue_id: f.venue_id,
+  title: f.title.trim(),
+  description: f.description && f.description.trim() ? f.description.trim() : null,
+  category: f.category,
+  starts_at: f.starts_at,
+  ends_at: f.ends_at || null,
+  link_url: f.link_url && f.link_url.trim() ? f.link_url.trim() : null,
+  status: f.status === "hidden" ? "hidden" : "published",
+});
+
+// Création (id vide ; `createdBy` = compte qui encode) ou modification : { event } ou { error }. `updated_at` est renseigné ici (aucun déclencheur côté base).
+export async function saveEvent(id, fields, createdBy = null) {
+  const invalid = validateEvent(fields);
+  if (invalid) return { error: invalid };
+  const payload = { ...clean(fields), updated_at: new Date().toISOString() };
+  const query = id ? supabase.from("events_directory").update(payload).eq("id", id) : supabase.from("events_directory").insert({ ...payload, created_by: createdBy });
+  const { data, error } = await query.select(EVENT_SELECT).single();
+  if (error) {
+    console.error("saveEvent:", error);
+    // Une modification refusée par la règle d'accès ne renvoie aucune ligne : `.single()` répond alors PGRST116.
+    if (error.code === "PGRST116") return { error: "Modification refusée (droits insuffisants ou événement introuvable)." };
+    return { error: readable(error) };
+  }
+  return { event: data };
+}
+
+// Bascule rapide depuis la liste (Visible dans l'app) : { event } ou { error }.
+export async function setEventStatus(id, status) {
+  const { data, error } = await supabase
+    .from("events_directory")
+    .update({ status: status === "hidden" ? "hidden" : "published", updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select(EVENT_SELECT)
+    .single();
+  if (error) {
+    console.error("setEventStatus:", error);
+    if (error.code === "PGRST116") return { error: "Modification refusée (droits insuffisants ou événement introuvable)." };
+    return { error: readable(error) };
+  }
+  return { event: data };
+}
+
+// Suppression définitive : { ok: true } ou { error }.
+export async function deleteEvent(id) {
+  const { data, error } = await supabase.from("events_directory").delete().eq("id", id).select("id");
+  if (error) {
+    console.error("deleteEvent:", error);
+    return { error: readable(error, "Suppression") };
+  }
+  // Une suppression refusée par la règle d'accès ne renvoie aucune ligne et aucune erreur.
+  if (!data || data.length === 0) return { error: "Suppression refusée (droits insuffisants ou événement déjà supprimé)." };
+  return { ok: true };
+}
