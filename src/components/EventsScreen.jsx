@@ -278,7 +278,7 @@ function VenuePicker({ venue, onPick }) {
   );
 }
 
-function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
+export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   const initial = event ? formFromEvent(event) : EMPTY_FORM;
   const [f, setF] = useState(initial);
   // Ce que la fiche contenait à l'ouverture, pour savoir s'il y a des modifications à enregistrer. Une catégorie supprimée depuis la liste est déjà retirée de

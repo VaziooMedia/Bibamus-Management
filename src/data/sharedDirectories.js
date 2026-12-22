@@ -33,13 +33,15 @@ const CAPABILITY_MATRIX = {
 
 /* ---------------- SIGNALEMENTS ---------------- */
 
-const ENTITY_TABLE_BY_TYPE = { venue: "public_venues", drink: "drinks_directory", brand: "brands_directory", producer: "breweries_directory", shop: "shops_directory" };
+const ENTITY_TABLE_BY_TYPE = { venue: "public_venues", drink: "drinks_directory", brand: "brands_directory", producer: "breweries_directory", shop: "shops_directory", event: "events_directory" };
 const ENTITY_SELECT_FIELDS = {
   venue: "id, name, street_name, street_number, city, cover_photo_url, profile_photo_url, status, certification_level",
   drink: "id, name, type, photo_url, status, certification_level",
   brand: "id, name, logo_url, status, certification_level",
   producer: "id, name, country, profile_photo_url, cover_photo_url, status, certification_level",
   shop: "id, name, has_store, has_online, street_name, street_number, city, country, profile_photo_url, cover_photo_url, status",
+  // Un événement de BibaCal (signalements acceptés depuis le SQL 10) : son titre tient lieu de nom ; le nom du lieu de BibAtlas est ajouté à part (voir loadReports).
+  event: "id, title, starts_at, ends_at, time_mode, venue_id, place_name, place_city, image_url, status",
 };
 
 // Détails des publications / commentaires signalés (auteur, état, objet concerné) — via une
@@ -114,6 +116,17 @@ export async function loadReports(status = "pending") {
     })
   );
 
+  // Les événements signalés : le nom du lieu de BibAtlas où ils ont lieu (les autres événements ont leur nom d'endroit dans `place_name`).
+  const eventVenueIds = Object.values(detailsById).filter((d) => d.venue_id && d.title !== undefined).map((d) => d.venue_id);
+  if (eventVenueIds.length > 0) {
+    const { data: venues } = await supabase.from("public_venues").select("id, name, city").in("id", Array.from(new Set(eventVenueIds)));
+    const venueById = {};
+    (venues || []).forEach((v) => (venueById[v.id] = v));
+    Object.values(detailsById).forEach((d) => {
+      if (d.venue_id && d.title !== undefined) d.venue = venueById[d.venue_id] || null;
+    });
+  }
+
   const pulseDetails = await loadPulseReportDetails(reports);
 
   return reports.map((r) => {
@@ -126,7 +139,7 @@ export async function loadReports(status = "pending") {
     }
     return {
       ...r,
-      entityName: detailsById[r.entity_id]?.name || "(fiche introuvable)",
+      entityName: detailsById[r.entity_id]?.name || detailsById[r.entity_id]?.title || (r.entity_type === "event" ? "(événement introuvable)" : "(fiche introuvable)"),
       entityDetails: detailsById[r.entity_id] || null,
       duplicateDetails: r.duplicate_of_id ? detailsById[r.duplicate_of_id] || null : null,
     };
@@ -165,6 +178,12 @@ export async function loadEntityDetail(entityType, entityId) {
   const table = ENTITY_TABLE_BY_TYPE[entityType];
   if (!table) return null;
   if (entityType === "shop") return loadShopById(entityId);
+  if (entityType === "event") {
+    // Même lecture que la liste de l'écran « Événements » (l'événement et son lieu), pour l'ouvrir dans le même formulaire. Lue ici et non depuis events.js, qui importe déjà ce fichier.
+    const { data: event, error: eventError } = await supabase.from(table).select("*, venue:public_venues(id, name, city, address, status, lat, lng)").eq("id", entityId).maybeSingle();
+    if (eventError) console.error("loadEntityDetail event:", eventError);
+    return event || null;
+  }
   const { data, error } = await supabase.from(table).select("*").eq("id", entityId).single();
   if (error || !data) return null;
   if (entityType === "venue") return rowToVenue(data);
@@ -241,6 +260,13 @@ async function resolvePendingReportsFor(entityType, entityId, status) {
     .eq("status", "pending");
   if (error) return { error: error.message };
   return { ok: true };
+}
+
+// Un événement signalé : on le masque (réversible depuis l'écran « Événements ») et tous les signalements encore en attente sur lui sont traités ensemble.
+export async function hideReportedEvent(eventId) {
+  const { error } = await supabase.from("events_directory").update({ status: "hidden", updated_at: new Date().toISOString() }).eq("id", eventId);
+  if (error) return { error: error.message };
+  return resolvePendingReportsFor("event", eventId, "resolved");
 }
 
 export async function hidePulseContent(entityType, entityId) {
