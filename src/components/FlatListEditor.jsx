@@ -18,7 +18,8 @@ import { orderedItems, orderForProduct, moveSelectedInOrder, withItemSaved, with
 //                    même ordre enregistré que dans le panneau d'un élément, commun à tous les produits, enregistré tout de suite.
 //                    Liste avec `productOrder` (dérivés) : l'ordre est PROPRE AU PRODUIT : les éléments cochés d'abord, dans l'ordre de `selected`,
 //                    puis les autres ; les flèches ne se trouvent que sur les lignes cochées et changent l'ordre de `selected` (onSelectedReorder),
-//                    enregistré avec la fiche, pas tout de suite
+//                    enregistré avec la fiche, pas tout de suite. Si la liste a aussi `commonOrderInPanel`, l'ordre commun se règle en mode modification (« Monter » /
+//                    « Descendre » dans le panneau d'un élément, lignes montrées dans l'ordre de la liste, enregistré tout de suite) ; `commonOrderNote` : une phrase en plus sous la liste dans ce mode
 //   checkboxes     : vrai pour une liste à plusieurs choix présentée en cases à cocher (aménités) ; hors du mode modification,
 //                    les cases sont affichées, et en mode modification les étiquettes en pointillés (comme pour une liste déroulante)
 //   compact        : faux pour les étiquettes des fiches lieu et producteur (un peu plus grandes, collées au titre) ; vrai par défaut (fiche produit)
@@ -38,6 +39,9 @@ export function FlatListEditor({ list, custom, onCustomChange, order, onOrderCha
   const e = entityOf(list);
   // Dérivés : l'ordre est celui du produit (flèches du tableau, ligne cochée seulement) ; les autres listes gardent l'ordre commun.
   const perProduct = !!(rows && list.productOrder && onSelectedReorder);
+  // Liste avec `commonOrderInPanel` (catégories d'événement) : en plus de l'ordre propre au produit (flèches du tableau), l'ordre COMMUN de la liste se règle en mode
+  // modification : les lignes s'y montrent dans l'ordre de la liste (cochées ou non) et le panneau d'un élément a « Monter » / « Descendre ».
+  const commonOrderInPanel = !!(perProduct && list.commonOrderInPanel && onReorder);
   const canReorder = perProduct || !!(list.orderable && onReorder);
   const [managing, setManaging] = useState(false);
   const [activeCode, setActiveCode] = useState(null);
@@ -45,7 +49,7 @@ export function FlatListEditor({ list, custom, onCustomChange, order, onOrderCha
   const [moving, setMoving] = useState(false);
 
   const commonItems = useMemo(() => orderedItems(list, custom, order), [list, custom, order]);
-  const items = useMemo(() => (perProduct ? orderForProduct(commonItems, selected) : commonItems), [perProduct, commonItems, selected]);
+  const items = useMemo(() => (perProduct && !(commonOrderInPanel && managing) ? orderForProduct(commonItems, selected) : commonItems), [perProduct, commonOrderInPanel, managing, commonItems, selected]);
   const active = managing && activeCode != null ? items.find((t) => t.code === activeCode) : null;
 
   const stopManaging = () => {
@@ -235,6 +239,8 @@ export function FlatListEditor({ list, custom, onCustomChange, order, onOrderCha
                         onCount={onCount}
                         onDelete={remove}
                         onClose={() => setActiveCode(null)}
+                        position={commonOrderInPanel ? { index, total: items.length } : undefined}
+                        onMove={commonOrderInPanel ? (direction) => move(tag.code, direction) : undefined}
                         volume={volume && checked ? { label: volume.label, placeholder: volume.placeholder, text: rowValues.values?.[tag.code] ?? "", onCommit: (text) => rowValues.onChange(tag.code, text), onCommitOnly: (text) => saveVolumeOnly(tag, text) } : undefined}
                       />
                     </div>
@@ -308,8 +314,14 @@ export function FlatListEditor({ list, custom, onCustomChange, order, onOrderCha
       )}
 
       {managing && (
-        <p style={{ fontSize: "11.5px", color: "#F2F2E8", marginTop: "10px", marginBottom: 0 }}>
-          Mode modification : touchez {w.one} pour {rows ? "le modifier ou le supprimer" : canReorder ? "le renommer, le déplacer ou le supprimer" : "le renommer ou le supprimer"}. Rien n'est (dé)sélectionné {e.forThis} tant que ce mode est actif.
+        <p style={{ fontSize: "11.5px", color: "#F2F2E8", marginTop: "10px", marginBottom: 0, whiteSpace: "pre-line" }}>
+          Mode modification : touchez {w.one} pour {commonOrderInPanel ? "le renommer, le déplacer ou le supprimer" : rows ? "le modifier ou le supprimer" : canReorder ? "le renommer, le déplacer ou le supprimer" : "le renommer ou le supprimer"}. Rien n'est (dé)sélectionné {e.forThis} tant que ce mode est actif.
+          {commonOrderInPanel && list.commonOrderNote && (
+            <>
+              <br />
+              {list.commonOrderNote}
+            </>
+          )}
         </p>
       )}
 
