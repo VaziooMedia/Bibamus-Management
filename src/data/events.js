@@ -93,6 +93,48 @@ export const formatEventShortDay = (iso) => shortDayFormat.format(new Date(iso))
 export const eventDayKey = (iso) => toBrusselsInput(iso).slice(0, 10);
 export const formatEventTime = (iso) => timeFormat.format(new Date(iso));
 
+/* ---------------- ÉVÉNEMENTS SANS HEURES (colonne `time_mode`, SQL 5) ----------------
+   « hours » : avec des heures (début et fin saisis). Sans heures, on ne saisit que des jours et la gestion calcule `starts_at` et `ends_at` (heure de Belgique) :
+   « day » (toute la journée) : minuit → minuit ; « evening » (toute la soirée) : 18 h → 6 h ; « day_evening » (journée + soirée) : minuit → 6 h ;
+   la fin tombe toujours le lendemain du DERNIER jour (la soirée déborde sur la nuit). Un seul jour : la fin se laisse vide. */
+
+export const TIME_MODES = [
+  { value: "day", label: "Toute la journée" },
+  { value: "evening", label: "Toute la soirée" },
+  { value: "day_evening", label: "Journée + soirée" },
+];
+export const timeModeLabel = (mode) => (TIME_MODES.find((m) => m.value === mode) || {}).label || "";
+export const eventHasHours = (event) => !event.time_mode || event.time_mode === "hours";
+
+const DAY_MODE_TIMES = { day: { start: "00:00", end: "00:00" }, evening: { start: "18:00", end: "06:00" }, day_evening: { start: "00:00", end: "06:00" } };
+const isDayInput = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "");
+
+// Le jour qui suit « AAAA-MM-JJ » (calcul sur le calendrier, sans heure : pas de souci de changement d'heure).
+export function nextDayInput(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+// Un jour « AAAA-MM-JJ » (champ « date ») → une date ISO à midi de Belgique, pour l'afficher avec les mêmes fonctions que les autres dates.
+export const dayInputToIso = (day) => fromBrusselsInput(`${day}T12:00`);
+
+// Premier et dernier jour saisis → { starts_at, ends_at } (ISO) ; { error } si le dernier jour précède le premier ; null si le premier jour manque.
+export function timesFromDays(timeMode, firstDay, lastDay) {
+  if (!DAY_MODE_TIMES[timeMode] || !isDayInput(firstDay)) return null;
+  const last = isDayInput(lastDay) ? lastDay : firstDay;
+  if (last < firstDay) return { error: "La date de fin ne peut pas précéder le début." };
+  const t = DAY_MODE_TIMES[timeMode];
+  return { starts_at: fromBrusselsInput(`${firstDay}T${t.start}`), ends_at: fromBrusselsInput(`${nextDayInput(last)}T${t.end}`) };
+}
+
+// Les jours d'un événement sans heures, comme le formulaire les montre : { first, last } (« last » vide quand l'événement tient en un jour).
+// La fin tombe le lendemain à minuit ou à 6 h : 7 heures plus tôt, on est bien le dernier jour, changement d'heure compris.
+export function daysFromEvent(event) {
+  const first = toBrusselsInput(event.starts_at).slice(0, 10);
+  const last = event.ends_at ? toBrusselsInput(new Date(new Date(event.ends_at).getTime() - 7 * 60 * 60 * 1000).toISOString()).slice(0, 10) : first;
+  return { first, last: last === first ? "" : last };
+}
+
 /* ---------------- LECTURE ET ÉCRITURE ---------------- */
 
 const VENUE_COLUMNS = "id, name, city, address, status, lat, lng";
@@ -139,6 +181,7 @@ export function validateEvent(f) {
   if (!f.venue_id) return "Choisis un lieu.";
   if (!f.starts_at) return "Le début est obligatoire.";
   if (f.ends_at && new Date(f.ends_at) <= new Date(f.starts_at)) return "La fin doit être postérieure au début.";
+  if (f.time_mode && f.time_mode !== "hours" && !f.ends_at) return "La fin est obligatoire quand il n'y a pas d'heures.";
   if (String(f.link_url || "").trim() && !isHttps(f.link_url)) return "Le lien doit commencer par https://";
   return null;
 }
@@ -150,6 +193,7 @@ const clean = (f) => ({
   categories: [...new Set(f.categories)],
   starts_at: f.starts_at,
   ends_at: f.ends_at || null,
+  time_mode: TIME_MODES.some((m) => m.value === f.time_mode) ? f.time_mode : "hours",
   link_url: f.link_url && f.link_url.trim() ? f.link_url.trim() : null,
   status: f.status === "hidden" ? "hidden" : "published",
 });
