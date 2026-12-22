@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { loadReports, resolveReport, dismissReport, archiveReportedEntity, confirmDuplicate, loadEntityDetail, hidePulseContent, keepPulseContent } from "../data/sharedDirectories.js";
+import { loadReports, resolveReport, dismissReport, archiveReportedEntity, confirmDuplicate, loadEntityDetail, hidePulseContent, keepPulseContent, hideReportedEvent } from "../data/sharedDirectories.js";
+import { eventPlaceLines, formatEventDateLine, formatEventTime, eventHasEndHour } from "../data/events.js";
+import { EventForm } from "./EventsScreen.jsx";
 import { PageTitle } from "./PageTitle.jsx";
 import { STATUSES } from "./StatusSelector.jsx";
 import { DRINK_TYPES } from "./DrinkDetailPanel.jsx";
@@ -21,22 +23,23 @@ const REASON_LABELS = {
   spam: "Spam ou publicité",
   harassment: "Harcèlement ou propos blessants",
   personal_info: "Photo ou information personnelle sans accord",
+  cancelled: "Événement annulé",
   other: "Autre raison",
 };
 
 // « Fermé définitivement » s'écrit selon la fiche : un établissement ou un shop.
 const reasonLabel = (r) => (r.reason === "closed_permanently" && r.entity_type === "shop" ? "Shop fermé définitivement" : REASON_LABELS[r.reason] || r.reason);
 
-const ENTITY_TYPE_LABELS = { venue: "Établissement", drink: "Produit", brand: "Marque", producer: "Producteur", shop: "Shop", pulse_event: "Publication", pulse_comment: "Commentaire" };
+const ENTITY_TYPE_LABELS = { venue: "Établissement", drink: "Produit", brand: "Marque", producer: "Producteur", shop: "Shop", pulse_event: "Publication", pulse_comment: "Commentaire", event: "Événement" };
 
 // Aperçu compact d'une fiche (photo + nom + détails spécifiques au type) — juste pour situer le
 // signalement d'un coup d'œil. L'action se fait via "Ouvrir la fiche complète" (le vrai
 // panneau d'édition, identique à celui de la Database), pas ici.
 function EntityPreview({ entityType, details, onOpen, keeperControl }) {
   if (!details) {
-    return <p style={{ fontSize: "12.5px", color: "#8792A6", fontStyle: "italic" }}>Fiche introuvable (peut-être déjà supprimée).</p>;
+    return <p style={{ fontSize: "12.5px", color: "#8792A6", fontStyle: "italic" }}>{entityType === "event" ? "Événement introuvable (peut-être déjà supprimé)." : "Fiche introuvable (peut-être déjà supprimée)."}</p>;
   }
-  const photo = details.cover_photo_url || details.profile_photo_url || details.main_photo_url || details.logo_url;
+  const photo = details.cover_photo_url || details.profile_photo_url || details.main_photo_url || details.logo_url || details.image_url;
   const isCertified = ["bibamus", "producteur"].includes(details.certification_level);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "10px", background: "#0D1B2A", borderRadius: "8px" }}>
@@ -46,7 +49,7 @@ function EntityPreview({ entityType, details, onOpen, keeperControl }) {
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
           <p style={{ fontWeight: 700, color: "#F2F2E8", margin: 0, fontSize: "13.5px" }}>
-            {details.name} {isCertified && <span style={{ color: "#39FF66", fontSize: "11px" }}>🛡️ Certifiée</span>}
+            {details.name || details.title} {isCertified && <span style={{ color: "#39FF66", fontSize: "11px" }}>🛡️ Certifiée</span>}
           </p>
           {entityType === "venue" && (
             <p style={{ fontSize: "11.5px", color: "#8792A6", margin: "8px 0 0" }}>
@@ -62,7 +65,20 @@ function EntityPreview({ entityType, details, onOpen, keeperControl }) {
               {details.has_store && details.has_online ? " · aussi en ligne" : ""}
             </p>
           )}
-          <p style={{ fontSize: "11px", color: "#8792A6", margin: "8px 0 0" }}>Statut : {statusLabel(details.status)}</p>
+          {entityType === "event" && (
+            <p style={{ fontSize: "11.5px", color: "#8792A6", margin: "8px 0 0" }}>
+              {formatEventDateLine(details.starts_at)}
+              {" · "}
+              {eventHasEndHour(details) ? `${formatEventTime(details.starts_at)} → ${formatEventTime(details.ends_at)}` : `À partir de ${formatEventTime(details.starts_at)}`}
+              {(() => {
+                const place = eventPlaceLines({ ...details, venue: details.venue });
+                return place.name ? ` · ${place.name}${place.city ? `, ${place.city}` : ""}` : "";
+              })()}
+            </p>
+          )}
+          <p style={{ fontSize: "11px", color: entityType === "event" && details.status === "hidden" ? "#FFB020" : "#8792A6", margin: "8px 0 0" }}>
+            Statut : {entityType === "event" ? (details.status === "hidden" ? "Masqué" : "Publié") : statusLabel(details.status)}
+          </p>
         </div>
         {onOpen && (
           <button
@@ -216,6 +232,18 @@ export function ReportsScreen({ myUserId }) {
     refresh();
   };
 
+  // Un événement signalé : on le masque (réversible depuis l'écran « Événements ») ; les signalements en attente sur lui sont traités ensemble.
+  const handleHideEvent = async (report) => {
+    setBusyId(report.id);
+    const result = await hideReportedEvent(report.entity_id);
+    setBusyId(null);
+    if (result.error) {
+      alert("Erreur : " + result.error);
+      return;
+    }
+    refresh();
+  };
+
   const handlePulseHide = async (report) => {
     setBusyId(report.id);
     const result = await hidePulseContent(report.entity_type, report.entity_id);
@@ -252,6 +280,15 @@ export function ReportsScreen({ myUserId }) {
     setOpenEntity(null);
     refresh();
   };
+
+  // Un événement s'ouvre dans son formulaire complet (celui de l'écran « Événements »), en pleine page ; en le refermant on revient ici.
+  if (openEntity?.entityType === "event") {
+    const back = () => {
+      setOpenEntity(null);
+      refresh();
+    };
+    return <EventForm key={openEntity.data.id} event={openEntity.data} myUserId={myUserId} onClose={back} onSaved={back} onDeleted={back} />;
+  }
 
   return (
     <div>
@@ -385,13 +422,26 @@ export function ReportsScreen({ myUserId }) {
                           Confirmer le doublon
                         </button>
                       )}
-                    <button
-                      onClick={() => handleArchive(r)}
-                      disabled={busyId === r.id}
-                      style={{ flex: 1, background: "#800020", border: "none", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#fff", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
-                    >
-                      Archiver
-                    </button>
+                    {r.entity_type === "event" ? (
+                      // Un événement ne s'archive pas : on le masque (il reste dans « Événements », où on peut le rétablir). Rien à masquer s'il l'est déjà ou s'il a disparu.
+                      r.entityDetails && r.entityDetails.status !== "hidden" && (
+                        <button
+                          onClick={() => handleHideEvent(r)}
+                          disabled={busyId === r.id}
+                          style={{ flex: 1, background: "#800020", border: "none", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#fff", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                        >
+                          Masquer
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        onClick={() => handleArchive(r)}
+                        disabled={busyId === r.id}
+                        style={{ flex: 1, background: "#800020", border: "none", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#fff", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                      >
+                        Archiver
+                      </button>
+                    )}
                     <button
                       onClick={() => handleResolve(r.id)}
                       disabled={busyId === r.id}
