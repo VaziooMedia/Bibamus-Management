@@ -1234,7 +1234,7 @@ export async function setNoFixedHours(venueId, value, table = "public_venues") {
 
 /* ---------------- PHOTOS D'ÉTABLISSEMENTS ---------------- */
 
-async function resizeImageTo(file, targetW, targetH, quality = 0.85) {
+export async function resizeImageTo(file, targetW, targetH, quality = 0.85) {
   const bitmap = await createImageBitmap(file);
   // Recadrage centré pour remplir exactement le format demandé (carré pour le profil,
   // bannière large pour la couverture), plutôt que de déformer l'image.

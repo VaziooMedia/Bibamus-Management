@@ -4,6 +4,7 @@ import { OnOffSwitch } from "./OnOffSwitch.jsx";
 import { SimpleListField } from "./SimpleListField.jsx";
 import { AddressAutocomplete } from "./AddressAutocomplete.jsx";
 import { DataTable } from "./DataTable.jsx";
+import { AdminPhotoField } from "./AdminPhotoField.jsx";
 import { COUNTRY_ISO_CODES } from "../constants.js";
 import { EVENT_CATEGORY_LIST, itemLabelResolver } from "../data/customLists.js";
 import { loadCustomListItems } from "../data/sharedDirectories.js";
@@ -31,6 +32,8 @@ import {
   saveEvent,
   setEventStatus,
   deleteEvent,
+  uploadEventImage,
+  removeEventImage,
 } from "../data/events.js";
 
 // Database → Événements : les concerts et soirées DJ affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
@@ -56,7 +59,7 @@ const linkButton = { background: "none", border: "none", color: CYAN, fontWeight
 
 // Début : `start_day` (« AAAA-MM-JJ ») et `start_time` (« 21:00 »), obligatoires. Fin facultative : `end_day` (vide = le même jour) et `end_time` ; sans `end_time`, l'événement n'a pas d'heure de fin (« À partir de … »).
 // `place_mode` : « venue » (un lieu de BibAtlas, `venue_id`) ou « place » (un autre endroit : `place_name` = nom ou lieu-dit facultatif, rue et numéro facultatifs, code postal facultatif, commune obligatoire).
-const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", description: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
+const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
 
 function formFromEvent(e) {
   const start = toBrusselsInput(e.starts_at);
@@ -74,6 +77,7 @@ function formFromEvent(e) {
     place_postal_code: e.place_postal_code || "",
     place_city: e.place_city || "",
     description: e.description || "",
+    image_url: e.image_url || "",
     start_day: start.slice(0, 10),
     start_time: start.slice(11, 16),
     end_day: endDay,
@@ -284,12 +288,41 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   const [venue, setVenue] = useState(event ? event.venue : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  // Les images envoyées pendant ce formulaire et pas encore enregistrées : retirées du dossier si on les remplace, les retire ou ferme sans enregistrer.
+  const sessionImages = useRef([]);
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
   const dirty = JSON.stringify(f) !== JSON.stringify(baseline);
 
   const close = () => {
     if (dirty && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
+    sessionImages.current.forEach((url) => removeEventImage(url));
+    sessionImages.current = [];
     onClose();
+  };
+
+  // Image : l'ancienne image envoyée pendant ce formulaire (pas encore enregistrée) est retirée du dossier ; celle de l'événement enregistré n'est retirée qu'après l'enregistrement.
+  const dropSessionImage = (url) => {
+    if (!url || !sessionImages.current.includes(url)) return;
+    sessionImages.current = sessionImages.current.filter((u) => u !== url);
+    removeEventImage(url);
+  };
+  const uploadImage = async (file) => {
+    setUploadingImage(true);
+    setError(null);
+    const result = await uploadEventImage(file);
+    setUploadingImage(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    dropSessionImage(f.image_url);
+    sessionImages.current.push(result.url);
+    set({ image_url: result.url });
+  };
+  const clearImage = () => {
+    dropSessionImage(f.image_url);
+    set({ image_url: "" });
   };
 
   const pickVenue = (v) => {
@@ -343,6 +376,9 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
       setError(result.error);
       return;
     }
+    // L'image de l'événement avant la modification n'est plus utilisée si elle a changé ou été retirée.
+    if (event && event.image_url && event.image_url !== result.event.image_url) removeEventImage(event.image_url);
+    sessionImages.current = [];
     onSaved(result.event);
   };
 
@@ -356,6 +392,7 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
       setError(result.error);
       return;
     }
+    if (event.image_url) removeEventImage(event.image_url);
     onDeleted(event.id);
   };
 
@@ -414,6 +451,8 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
         <Field label="Description (facultatif)">
           <textarea value={f.description} onChange={(e) => set({ description: e.target.value })} rows={5} style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit", lineHeight: 1.4 }} aria-label="Description" />
         </Field>
+
+        <AdminPhotoField label="Image (1200×400, facultatif)" photoUrl={f.image_url} aspect="banner" ratio="3 / 1" onUpload={uploadImage} onDelete={clearImage} uploading={uploadingImage} />
 
         <Field label="Lien « Plus d'infos » (adresse https, facultatif)" hint="Ouvert dans un nouvel onglet depuis la fiche de l'événement.">
           <input value={f.link_url} onChange={(e) => set({ link_url: e.target.value })} style={inputStyle} aria-label="Lien" />

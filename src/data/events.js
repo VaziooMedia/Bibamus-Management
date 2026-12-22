@@ -1,7 +1,7 @@
 import { supabase } from "../supabaseClient.js";
 import { normalizeSearchText } from "../utils.js";
 import { COUNTRY_ISO_CODES } from "../constants.js";
-import { geocodeAddress } from "./sharedDirectories.js";
+import { geocodeAddress, resizeImageTo } from "./sharedDirectories.js";
 
 /* ---------------- ÉVÉNEMENTS (BIBACAL) ----------------
    Table `events_directory` (voir docs/DATABASE.md de bibamus-web, « BibaCal ») : un événement festif (concert, soirée DJ…) dans un lieu de la base `public_venues`
@@ -215,6 +215,7 @@ export function validateEvent(f) {
   if (f.ends_at && new Date(f.ends_at) <= new Date(f.starts_at)) return "La fin doit être postérieure au début.";
   if (f.time_mode && f.time_mode !== "hours" && !f.ends_at) return "Le dernier jour est obligatoire sans heure de fin.";
   if (String(f.link_url || "").trim() && !isHttps(f.link_url)) return "Le lien doit commencer par https://";
+  if (String(f.image_url || "").trim() && !isHttps(f.image_url)) return "L'adresse de l'image doit commencer par https://";
   return null;
 }
 
@@ -250,8 +251,61 @@ const clean = (f) => ({
   ends_at: f.ends_at || null,
   time_mode: TIME_MODE_VALUES.includes(f.time_mode) ? f.time_mode : "hours",
   link_url: trimOrNull(f.link_url),
+  image_url: trimOrNull(f.image_url),
   status: f.status === "hidden" ? "hidden" : "published",
 });
+
+/* ---------------- IMAGE DE L'ÉVÉNEMENT (colonne `image_url`, dossier `event-images`, SQL 7) ---------------- */
+
+// Décidé par Mehdi le 2026-12-22 : une image facultative, au format 1200 × 400 comme les couvertures et les annonces (bandeau en haut de la fiche dans l'app).
+// Le fichier choisi est recadré au centre en 1200 × 400 dans le navigateur, écrit en JPEG et réduit (qualité) jusqu'à tenir dans les 150 Ko du dossier, puis envoyé tout de suite
+// sous un nom unique ; l'adresse publique est enregistrée avec l'événement. Pas de contrôle Google Vision : seul le personnel qui encode les événements peut écrire dans le dossier.
+export const EVENT_IMAGE_BUCKET = "event-images";
+const EVENT_IMAGE_MAX_BYTES = 153600;
+const EVENT_IMAGE_QUALITIES = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35];
+
+// Recadre, réduit et envoie une image : { url } ou { error } (message en français, lignes séparées par « \n »).
+export async function uploadEventImage(file) {
+  let blob = null;
+  try {
+    for (const quality of EVENT_IMAGE_QUALITIES) {
+      blob = await resizeImageTo(file, 1200, 400, quality);
+      if (blob && blob.size <= EVENT_IMAGE_MAX_BYTES) break;
+    }
+  } catch {
+    return { error: "Ce fichier ne se lit pas comme une image." };
+  }
+  if (!blob) return { error: "Ce fichier ne se lit pas comme une image." };
+  if (blob.size > EVENT_IMAGE_MAX_BYTES) return { error: "L'image est trop lourde, même réduite.\nChoisis-en une plus simple." };
+  const path = `${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage.from(EVENT_IMAGE_BUCKET).upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+  if (error) {
+    console.error("uploadEventImage:", error);
+    return { error: /row-level security|not authorized|unauthorized/i.test(error.message || "") ? "Envoi refusé : ton compte n'a pas les droits nécessaires." : `L'image n'a pas pu être envoyée.\n${error.message}` };
+  }
+  return { url: supabase.storage.from(EVENT_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl };
+}
+
+// Chemin dans le dossier d'une adresse d'image, ou null si l'image n'est pas dans notre dossier.
+function eventImagePath(url) {
+  if (typeof url !== "string") return null;
+  const prefix = supabase.storage.from(EVENT_IMAGE_BUCKET).getPublicUrl("x").data.publicUrl.slice(0, -1);
+  return url.startsWith(prefix) && url.length > prefix.length ? decodeURIComponent(url.slice(prefix.length)) : null;
+}
+
+// Retire du dossier l'image d'une adresse, si elle y est et qu'aucun événement ne s'en sert encore. Ne bloque jamais : au pire, une image reste.
+export async function removeEventImage(url) {
+  try {
+    const path = eventImagePath(url);
+    if (!path) return;
+    const { count, error: countError } = await supabase.from("events_directory").select("id", { count: "exact", head: true }).eq("image_url", url);
+    if (countError || count > 0) return;
+    const { error } = await supabase.storage.from(EVENT_IMAGE_BUCKET).remove([path]);
+    if (error) console.error("removeEventImage:", error);
+  } catch (e) {
+    console.error("removeEventImage:", e);
+  }
+}
 
 /* ---------------- POSITION D'UN AUTRE ENDROIT ---------------- */
 
