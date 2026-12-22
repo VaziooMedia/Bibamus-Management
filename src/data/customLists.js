@@ -384,24 +384,19 @@ export const SHOP_CATEGORY_LIST = {
   },
 };
 
-// Formulaire Événement (BibaCal) : catégories de l'événement (plusieurs choix, tableau : concert, soirée DJ, souper…). Colonne events_directory.categories.
-// L'ordre est PROPRE À CHAQUE ÉVÉNEMENT (`productOrder`) : celui qui l'encode met l'attraction principale en premier avec les flèches du tableau ; l'app l'affiche tel quel
-// (« Souper + Concert + Soirée DJ »). L'ordre commun de la liste (réglé en mode « Modifier la liste ») ne sert qu'aux éléments non cochés et aux puces de filtre de l'app. Au moins une catégorie par événement
+// Formulaire Événement (BibaCal) : catégories de l'événement (plusieurs choix : concert, soirée DJ, souper…), champ épuré `SimpleListField` (icônes, ligne maintenue appuyée pour la déplacer). Colonne events_directory.categories.
+// L'ordre est PROPRE À CHAQUE ÉVÉNEMENT : celui qui l'encode met l'attraction principale en premier (il maintient une ligne cochée pour la déplacer) ; l'app l'affiche tel quel
+// (« Souper + Concert + Soirée DJ »). L'ordre commun de la liste (réglé dans le champ, en mode crayon) ne sert qu'aux éléments non cochés et aux puces de filtre de l'app. Au moins une catégorie par événement
 // (contrôle du formulaire). Supprimer une catégorie la retire de tous les événements qui la portent (un événement sans catégorie n'apparaît que sous « Tout » dans l'app).
 export const EVENT_CATEGORY_LIST = {
   key: "event_category",
   flat: true,
   orderable: true,
   productOrder: true,
-  // L'ordre commun de la liste (celui des puces de filtre de l'application) se règle en mode « Modifier la liste » : « Monter » / « Descendre » dans le panneau d'une catégorie.
-  commonOrderInPanel: true,
-  commonOrderNote: "Dans ce mode, l'ordre est celui de la liste : c'est aussi celui des filtres dans l'application.\nL'ordre propre à un événement se règle avec les flèches du tableau, hors de ce mode.",
   source: "events",
   entity: EVENT_ENTITY,
   builtinGroups: [{ title: "", tags: EVENT_CATEGORIES }],
   orphanTitle: "",
-  // L'application Bibamus lit cette liste (puces de filtre et noms des événements) : on prévient avant de supprimer un élément de départ.
-  deleteNoticeDefault: (name) => `Attention : « ${name} » est aussi affiché par l'application Bibamus (filtres et fiches de BibaCal).\nUne fois supprimé, il disparaîtra de tous les événements.`,
   words: {
     noun: "catégorie",
     one: "une catégorie",

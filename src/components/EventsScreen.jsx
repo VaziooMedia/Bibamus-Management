@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { PageTitle } from "./PageTitle.jsx";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
 import { normalizeSearchText } from "../utils.js";
-import { FlatListField } from "./FlatListField.jsx";
+import { SimpleListField } from "./SimpleListField.jsx";
 import { EVENT_CATEGORY_LIST, itemLabelResolver } from "../data/customLists.js";
 import { loadCustomListItems } from "../data/sharedDirectories.js";
 import {
@@ -245,16 +245,8 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
           <input value={f.title} onChange={(e) => set({ title: e.target.value })} style={inputStyle} aria-label="Titre" />
         </Field>
 
-        <Field label="Catégories *" hint={"Coche une catégorie au moins.\nMets la principale en premier avec les flèches : l'app les affiche dans cet ordre."}>
-          <FlatListField
-            list={EVENT_CATEGORY_LIST}
-            variant="rows"
-            selected={f.categories}
-            onToggle={toggleCategory}
-            onAdded={addCategory}
-            onDeleted={removeCategory}
-            onSelectedReorder={(codes) => set({ categories: codes })}
-          />
+        <Field label="Catégories *">
+          <SimpleListField list={EVENT_CATEGORY_LIST} selected={f.categories} onToggle={toggleCategory} onAdded={addCategory} onDeleted={removeCategory} onSelectedReorder={(codes) => set({ categories: codes })} />
         </Field>
 
         <Field label="Lieu *" hint={venue ? null : "Tape le nom du lieu (ou sa commune), puis choisis-le dans la liste."}>
