@@ -21,6 +21,7 @@ import {
   formatEventShortDay,
   formatEventTime,
   formatEventDateLine,
+  formatEventHourH,
   formatEventNumericDay,
   eventDayKey,
   eventHasHours,
@@ -86,14 +87,16 @@ function formFromEvent(e) {
   };
 }
 
-// Colonne « Date(s) » de la liste, en heure de Belgique : le jour en entier et la date en chiffres (« Samedi 26/12/2026 »), puis en dessous les heures :
+// Colonne « Date(s) » de la liste, en heure de Belgique : la date en chiffres, un tiret et le jour en entier (« 26/12/2026 - Samedi »), puis en dessous les heures :
 // « 21:00 → 23:30 », ou avec la date de fin quand elle n'est pas le même jour (« 22:00 → 26/12/2026 03:00 »).
-// Sans heures : « Toute la journée », « Toute la soirée » ou « Journée + soirée », suivi de la date du dernier jour quand il y en a plusieurs (« Journée + soirée → 16/02/2027 »).
+// Sans heures (décidé par Mehdi le 2026-12-22) : l'heure de départ à la place de « Toute la journée / Toute la soirée / Journée + soirée » : « À partir de 00H00 » (journée),
+// « À partir de 18H00 » (soirée), suivie de la date du dernier jour quand il y en a plusieurs (« À partir de 00H00 → 16/02/2027 »).
 function whenLines(event) {
   const day = formatEventDateLine(event.starts_at);
   if (!eventHasHours(event)) {
     const { last } = daysFromEvent(event);
-    return { day, time: last ? `${timeModeLabel(event.time_mode)} → ${formatEventNumericDay(dayInputToIso(last))}` : timeModeLabel(event.time_mode) };
+    const from = `À partir de ${formatEventHourH(event.starts_at)}`;
+    return { day, time: last ? `${from} → ${formatEventNumericDay(dayInputToIso(last))}` : from };
   }
   const start = formatEventTime(event.starts_at);
   if (!event.ends_at) return { day, time: `À ${start}` };
@@ -573,7 +576,7 @@ export function EventsScreen({ myUserId }) {
       return { ...e, _event: e, _where: where, where: [where.name, where.city].filter(Boolean).join(" "), status: eventStatus(e), visible: e.status !== "hidden" ? 1 : 0 };
     });
 
-  // Dates : « Date(s) » ; catégories : une pastille par catégorie, dans l'ordre de l'événement.
+  // Dates : « Date(s) » ; catégories : sous le titre, une petite pastille grise par catégorie, dans l'ordre de l'événement.
   const columns = [
     {
       key: "starts_at",
@@ -588,22 +591,25 @@ export function EventsScreen({ myUserId }) {
         );
       },
     },
-    { key: "title", label: "Événement", render: (r) => <span style={{ fontWeight: 700 }}>{r.title}</span> },
     {
-      key: "categories",
-      label: "Catégories",
-      render: (r) =>
-        r.categories && r.categories.length > 0 ? (
-          <div data-event-categories style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
-            {r.categories.map((code) => (
-              <span key={code} style={{ background: GREEN, borderRadius: "999px", padding: "3px 10px", fontSize: "11.5px", fontWeight: 600, color: BG, whiteSpace: "nowrap" }}>
-                {categoryLabelOf(code)}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span data-no-category style={{ fontSize: "12px", color: AMBER, fontWeight: 600 }}>Sans catégorie</span>
-        ),
+      key: "title",
+      label: "Événement",
+      render: (r) => (
+        <div>
+          <div style={{ fontWeight: 700 }}>{r.title}</div>
+          {r.categories && r.categories.length > 0 ? (
+            <div data-event-categories style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" }}>
+              {r.categories.map((code) => (
+                <span key={code} style={{ background: "#1E3047", borderRadius: "999px", padding: "1px 8px", fontSize: "10.5px", fontWeight: 600, color: MUTED, whiteSpace: "nowrap" }}>
+                  {categoryLabelOf(code)}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div data-no-category style={{ fontSize: "11.5px", color: AMBER, fontWeight: 600, marginTop: "3px" }}>Sans catégorie</div>
+          )}
+        </div>
+      ),
     },
     {
       key: "where",
@@ -657,7 +663,7 @@ export function EventsScreen({ myUserId }) {
           items={rows}
           allColumns={columns}
           forcedKeys={["title", "status"]}
-          defaultVisibleKeys={["starts_at", "title", "categories", "where", "status", "visible"]}
+          defaultVisibleKeys={["starts_at", "title", "where", "status", "visible"]}
           storageKey="events"
           defaultSort={{ key: "starts_at", dir: filter === "upcoming" ? 1 : -1 }}
           onRowClick={(r) => setEditing(r._event)}

@@ -109,11 +109,13 @@ export const eventDayKey = (iso) => toBrusselsInput(iso).slice(0, 10);
 export const formatEventTime = (iso) => timeFormat.format(new Date(iso));
 // « 26/12/2026 » (jour/mois/année, heure de Belgique).
 export const formatEventNumericDay = (iso) => numericDayFormat.format(new Date(iso));
-// « Samedi 26/12/2026 » : le jour de la semaine en entier (majuscule) puis la date en chiffres, comme la colonne « Date(s) » de la liste.
+// « 26/12/2026 - Samedi » : la date en chiffres, un tiret, puis le jour de la semaine en entier (majuscule), comme la colonne « Date(s) » de la liste.
 export function formatEventDateLine(iso) {
   const weekday = weekdayFormat.format(new Date(iso));
-  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${numericDayFormat.format(new Date(iso))}`;
+  return `${numericDayFormat.format(new Date(iso))} - ${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}`;
 }
+// « 18H00 » : l'heure de Belgique avec un H majuscule (« À partir de 18H00 »).
+export const formatEventHourH = (iso) => formatEventTime(iso).replace(":", "H");
 
 /* ---------------- ÉVÉNEMENTS SANS HEURES (colonne `time_mode`, SQL 5) ----------------
    « hours » : avec des heures (début et fin saisis). Sans heures, on ne saisit que des jours et la gestion calcule `starts_at` et `ends_at` (heure de Belgique) :
