@@ -26,7 +26,6 @@ import {
   eventDayKey,
   eventHasHours,
   TIME_MODES,
-  timeModeLabel,
   timesFromDays,
   daysFromEvent,
   dayInputToIso,
@@ -87,8 +86,8 @@ function formFromEvent(e) {
   };
 }
 
-// Colonne « Date(s) » de la liste, en heure de Belgique : la date en chiffres, un tiret et le jour en entier (« 26/12/2026 - Samedi »), puis en dessous les heures :
-// « 21:00 → 23:30 », ou avec la date de fin quand elle n'est pas le même jour (« 22:00 → 26/12/2026 03:00 »).
+// Colonne « Date(s) » de la liste, en heure de Belgique : la date en chiffres, un tiret et le jour en entier (« 26/12/2026 - Samedi »), puis en dessous les heures,
+// écrites « 21H00 » (décidé par Mehdi le 2026-12-22) : « 21H00 → 23H30 », « À 16H00 », ou avec la date de fin quand elle n'est pas le même jour (« 22H00 → 26/12/2026 03H00 »).
 // Sans heures (décidé par Mehdi le 2026-12-22) : l'heure de départ à la place de « Toute la journée / Toute la soirée / Journée + soirée » : « À partir de 00H00 » (journée),
 // « À partir de 18H00 » (soirée), suivie de la date du dernier jour quand il y en a plusieurs (« À partir de 00H00 → 16/02/2027 »).
 function whenLines(event) {
@@ -98,10 +97,10 @@ function whenLines(event) {
     const from = `À partir de ${formatEventHourH(event.starts_at)}`;
     return { day, time: last ? `${from} → ${formatEventNumericDay(dayInputToIso(last))}` : from };
   }
-  const start = formatEventTime(event.starts_at);
+  const start = formatEventHourH(event.starts_at);
   if (!event.ends_at) return { day, time: `À ${start}` };
   const sameDay = eventDayKey(event.ends_at) === eventDayKey(event.starts_at);
-  return { day, time: sameDay ? `${start} → ${formatEventTime(event.ends_at)}` : `${start} → ${formatEventNumericDay(event.ends_at)} ${formatEventTime(event.ends_at)}` };
+  return { day, time: sameDay ? `${start} → ${formatEventHourH(event.ends_at)}` : `${start} → ${formatEventNumericDay(event.ends_at)} ${formatEventHourH(event.ends_at)}` };
 }
 
 function StatusPill({ status }) {
@@ -329,7 +328,7 @@ function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
       ? `${formatEventDay(startIso)}, ${endIso ? `de ${formatEventTime(startIso)} à ${formatEventTime(endIso)}${eventDayKey(endIso) !== eventDayKey(startIso) ? ` (${formatEventShortDay(endIso)})` : ""}` : `à ${formatEventTime(startIso)}`}`
       : null
     : startIso
-      ? `${timeModeLabel(f.day_mode).toLowerCase()}, ${f.last_day && f.last_day !== f.first_day ? `du ${formatEventDay(startIso)} au ${formatEventDay(dayInputToIso(f.last_day))}` : formatEventDay(startIso)}`
+      ? `à partir de ${formatEventHourH(startIso)}, ${f.last_day && f.last_day !== f.first_day ? `du ${formatEventDay(startIso)} au ${formatEventDay(dayInputToIso(f.last_day))}` : formatEventDay(startIso)}`
       : null;
 
   const submit = async () => {
