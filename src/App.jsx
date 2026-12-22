@@ -8,6 +8,7 @@ import { VenuesScreen } from "./components/VenuesScreen.jsx";
 import { DrinksScreen } from "./components/DrinksScreen.jsx";
 import { BreweriesScreen, BrandsScreen } from "./components/BreweriesAndBrandsScreens.jsx";
 import { ShopsScreen } from "./components/ShopsScreen.jsx";
+import { EventsScreen } from "./components/EventsScreen.jsx";
 import { ComingSoon } from "./components/ComingSoon.jsx";
 import { MarketingScreen } from "./components/MarketingScreen.jsx";
 import { HomeTilesScreen } from "./components/HomeTilesScreen.jsx";
@@ -162,6 +163,7 @@ export default function App() {
         />
       )}
       {screen === "shops" && <ShopsScreen myUserId={myUserId} />}
+      {screen === "events" && <EventsScreen myUserId={myUserId} />}
       {screen === "parametrages" && <DerivativeSettingsScreen />}
       {screen === "officialStories" && <OfficialStoriesScreen myUserId={myUserId} />}
       {screen === "brands" && (
