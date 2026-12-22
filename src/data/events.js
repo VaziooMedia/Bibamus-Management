@@ -114,24 +114,21 @@ export function formatEventDateLine(iso) {
   const weekday = weekdayFormat.format(new Date(iso));
   return `${numericDayFormat.format(new Date(iso))} - ${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}`;
 }
-// « 18H00 » : l'heure de Belgique avec un H majuscule (« À partir de 18H00 »).
-export const formatEventHourH = (iso) => formatEventTime(iso).replace(":", "H");
 
-/* ---------------- ÉVÉNEMENTS SANS HEURES (colonne `time_mode`, SQL 5) ----------------
-   « hours » : avec des heures (début et fin saisis). Sans heures, on ne saisit que des jours et la gestion calcule `starts_at` et `ends_at` (heure de Belgique) :
-   « day » (toute la journée) : minuit → minuit ; « evening » (toute la soirée) : 18 h → 6 h ; « day_evening » (journée + soirée) : minuit → 6 h ;
-   la fin tombe toujours le lendemain du DERNIER jour (la soirée déborde sur la nuit). Un seul jour : la fin se laisse vide. */
+/* ---------------- HEURE DE DÉBUT ET DE FIN (colonne `time_mode`, SQL 5) ----------------
+   Le formulaire demande le début (jour + heure, tapés) et, facultatifs, le jour et l'heure de fin (heures écrites « 21:00 » partout, décidé par Mehdi le 2026-12-22).
+   Avec une heure de fin : `time_mode` « hours », `starts_at` et `ends_at` tels que saisis (« De 21:00 à 23:30 » dans l'app).
+   Sans heure de fin : « À partir de 18:00 » dans l'app (suivi de « jusqu'au 16 févr. » sur plusieurs jours). `time_mode` « day_evening » (aucun nouveau SQL) ; `starts_at` est le début
+   tapé et `ends_at` tombe le lendemain du DERNIER jour à 6 h (heure de Belgique) : l'événement reste affiché jusqu'à 6 h du matin. Un seul jour : le dernier jour est le jour du début.
+   Les anciennes valeurs « day » (minuit → minuit) et « evening » (18 h → 6 h) se lisent encore ; elles sont réécrites en « day_evening » à la prochaine modification. */
 
-export const TIME_MODES = [
-  { value: "day", label: "Toute la journée" },
-  { value: "evening", label: "Toute la soirée" },
-  { value: "day_evening", label: "Journée + soirée" },
-];
-export const timeModeLabel = (mode) => (TIME_MODES.find((m) => m.value === mode) || {}).label || "";
-export const eventHasHours = (event) => !event.time_mode || event.time_mode === "hours";
+const TIME_MODE_VALUES = ["hours", "day", "evening", "day_evening"];
+// Un événement avec une heure de fin saisie (« De 21:00 à 23:30 ») ; sinon « À partir de … ».
+export const eventHasEndHour = (event) => (!event.time_mode || event.time_mode === "hours") && !!event.ends_at;
 
-const DAY_MODE_TIMES = { day: { start: "00:00", end: "00:00" }, evening: { start: "18:00", end: "06:00" }, day_evening: { start: "00:00", end: "06:00" } };
 const isDayInput = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "");
+const isTimeInput = (value) => /^\d{2}:\d{2}$/.test(value || "");
+const NO_END_HOUR = "06:00";
 
 // Le jour qui suit « AAAA-MM-JJ » (calcul sur le calendrier, sans heure : pas de souci de changement d'heure).
 export function nextDayInput(day) {
@@ -142,20 +139,28 @@ export function nextDayInput(day) {
 // Un jour « AAAA-MM-JJ » (champ « date ») → une date ISO à midi de Belgique, pour l'afficher avec les mêmes fonctions que les autres dates.
 export const dayInputToIso = (day) => fromBrusselsInput(`${day}T12:00`);
 
-// Premier et dernier jour saisis → { starts_at, ends_at } (ISO) ; { error } si le dernier jour précède le premier ; null si le premier jour manque.
-export function timesFromDays(timeMode, firstDay, lastDay) {
-  if (!DAY_MODE_TIMES[timeMode] || !isDayInput(firstDay)) return null;
-  const last = isDayInput(lastDay) ? lastDay : firstDay;
-  if (last < firstDay) return { error: "La date de fin ne peut pas précéder le début." };
-  const t = DAY_MODE_TIMES[timeMode];
-  return { starts_at: fromBrusselsInput(`${firstDay}T${t.start}`), ends_at: fromBrusselsInput(`${nextDayInput(last)}T${t.end}`) };
+// Les quatre champs du formulaire (jour et heure de début, jour et heure de fin facultatifs) → { time_mode, starts_at, ends_at } (ISO) ;
+// { error } si la fin ne suit pas le début ; null si le jour ou l'heure de début manque.
+// Un jour de fin vide veut dire le même jour que le début ; avec une heure de fin, la fin doit tomber après le début (un événement de nuit : choisir le lendemain).
+export function timesFromInputs({ startDay, startTime, endDay, endTime }) {
+  if (!isDayInput(startDay) || !isTimeInput(startTime)) return null;
+  const starts_at = fromBrusselsInput(`${startDay}T${startTime}`);
+  if (!starts_at) return null;
+  if (isTimeInput(endTime)) {
+    const ends_at = fromBrusselsInput(`${isDayInput(endDay) ? endDay : startDay}T${endTime}`);
+    if (!ends_at || new Date(ends_at) <= new Date(starts_at)) return { error: "La fin doit être postérieure au début." };
+    return { time_mode: "hours", starts_at, ends_at };
+  }
+  const last = isDayInput(endDay) ? endDay : startDay;
+  if (last < startDay) return { error: "La date de fin ne peut pas précéder le début." };
+  return { time_mode: "day_evening", starts_at, ends_at: fromBrusselsInput(`${nextDayInput(last)}T${NO_END_HOUR}`) };
 }
 
-// Les jours d'un événement sans heures, comme le formulaire les montre : { first, last } (« last » vide quand l'événement tient en un jour).
-// La fin tombe le lendemain à minuit ou à 6 h : 7 heures plus tôt, on est bien le dernier jour, changement d'heure compris.
+// Le dernier jour d'un événement sans heure de fin : { first, last } en « AAAA-MM-JJ » (« last » vide quand l'événement tient en un jour).
+// La fin tombe le lendemain à minuit ou à 6 h : 12 heures plus tôt, on est bien le dernier jour, changement d'heure compris (7 heures se trompaient le 30 octobre 2027).
 export function daysFromEvent(event) {
   const first = toBrusselsInput(event.starts_at).slice(0, 10);
-  const last = event.ends_at ? toBrusselsInput(new Date(new Date(event.ends_at).getTime() - 7 * 60 * 60 * 1000).toISOString()).slice(0, 10) : first;
+  const last = event.ends_at ? toBrusselsInput(new Date(new Date(event.ends_at).getTime() - 12 * 60 * 60 * 1000).toISOString()).slice(0, 10) : first;
   return { first, last: last === first ? "" : last };
 }
 
@@ -206,9 +211,9 @@ export function validateEvent(f) {
     if (!f.place) return "Choisis un lieu.";
     if (!String(f.place.city || "").trim()) return "Indique la commune.";
   }
-  if (!f.starts_at) return "Le début est obligatoire.";
+  if (!f.starts_at) return "Le jour et l'heure de début sont obligatoires.";
   if (f.ends_at && new Date(f.ends_at) <= new Date(f.starts_at)) return "La fin doit être postérieure au début.";
-  if (f.time_mode && f.time_mode !== "hours" && !f.ends_at) return "La fin est obligatoire quand il n'y a pas d'heures.";
+  if (f.time_mode && f.time_mode !== "hours" && !f.ends_at) return "Le dernier jour est obligatoire sans heure de fin.";
   if (String(f.link_url || "").trim() && !isHttps(f.link_url)) return "Le lien doit commencer par https://";
   return null;
 }
@@ -243,7 +248,7 @@ const clean = (f) => ({
   categories: [...new Set(f.categories)],
   starts_at: f.starts_at,
   ends_at: f.ends_at || null,
-  time_mode: TIME_MODES.some((m) => m.value === f.time_mode) ? f.time_mode : "hours",
+  time_mode: TIME_MODE_VALUES.includes(f.time_mode) ? f.time_mode : "hours",
   link_url: trimOrNull(f.link_url),
   status: f.status === "hidden" ? "hidden" : "published",
 });
