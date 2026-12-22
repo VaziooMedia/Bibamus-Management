@@ -24,7 +24,7 @@ import { SPIRIT_STYLE_GROUPS_BY_SUBTYPE, SPIRIT_STYLE_PREFIXES } from "./spiritS
 import { COCKTAIL_CHARACTERISTIC_GROUPS } from "./cocktailCharacteristics.js";
 import { HOT_CHARACTERISTIC_GROUPS } from "./hotCharacteristics.js";
 import { SNACK_CHARACTERISTIC_GROUPS } from "./snackCharacteristics.js";
-import { PAYMENT_METHODS, VENUE_TYPES, PRODUCER_TYPES, PRODUCER_PROFILES, BRAND_CLASSIFICATIONS, BRAND_TYPES, SHOP_CATEGORIES } from "../constants.js";
+import { PAYMENT_METHODS, VENUE_TYPES, PRODUCER_TYPES, PRODUCER_PROFILES, BRAND_CLASSIFICATIONS, BRAND_TYPES, SHOP_CATEGORIES, EVENT_CATEGORIES } from "../constants.js";
 
 // Un code ne peut avoir qu'une place dans une liste modifiable (une modification d'un élément vise son code, et
 // un code ne se range que dans un groupe). On garde donc la première place de chaque code. Dans la liste des
@@ -204,6 +204,16 @@ export const SHOP_ENTITY = {
   all: "tous les shops",
   none: "aucun shop",
 };
+export const EVENT_ENTITY = {
+  one: "événement",
+  many: "événements",
+  this: "cet événement",
+  ofThis: "de cet événement",
+  ofThese: "de ces événements",
+  forThis: "pour cet événement",
+  all: "tous les événements",
+  none: "aucun événement",
+};
 export const BRAND_ENTITY = {
   one: "marque",
   many: "marques",
@@ -371,6 +381,32 @@ export const SHOP_CATEGORY_LIST = {
     ofThe: "de la catégorie de shop",
     ofAll: "des catégories de shop",
     namePlaceholder: "Nom de la catégorie (ex. Night shop)",
+  },
+};
+
+// Formulaire Événement (BibaCal) : catégories de l'événement (plusieurs choix, tableau : concert, soirée DJ, souper…). Colonne events_directory.categories.
+// L'ordre est PROPRE À CHAQUE ÉVÉNEMENT (`productOrder`) : celui qui l'encode met l'attraction principale en premier avec les flèches du tableau ; l'app l'affiche tel quel
+// (« Souper + Concert + Soirée DJ »). L'ordre commun de la liste ne sert qu'aux éléments non cochés et aux puces de filtre de l'app. Au moins une catégorie par événement
+// (contrôle du formulaire). Supprimer une catégorie la retire de tous les événements qui la portent (un événement sans catégorie n'apparaît que sous « Tout » dans l'app).
+export const EVENT_CATEGORY_LIST = {
+  key: "event_category",
+  flat: true,
+  orderable: true,
+  productOrder: true,
+  source: "events",
+  entity: EVENT_ENTITY,
+  builtinGroups: [{ title: "", tags: EVENT_CATEGORIES }],
+  orphanTitle: "",
+  // L'application Bibamus lit cette liste (puces de filtre et noms des événements) : on prévient avant de supprimer un élément de départ.
+  deleteNoticeDefault: (name) => `Attention : « ${name} » est aussi affiché par l'application Bibamus (filtres et fiches de BibaCal).\nUne fois supprimé, il disparaîtra de tous les événements.`,
+  words: {
+    noun: "catégorie",
+    one: "une catégorie",
+    this: "cette catégorie",
+    the: "la catégorie",
+    ofThe: "de la catégorie",
+    ofAll: "des catégories",
+    namePlaceholder: "Nom de la catégorie",
   },
 };
 

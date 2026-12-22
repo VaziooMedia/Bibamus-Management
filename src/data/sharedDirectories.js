@@ -2728,6 +2728,28 @@ export async function deleteShopListItem(listKey, { code, fr, groupTitle }) {
   return { removedFrom: Number(data) || 0 };
 }
 
+// Formulaire Événement (BibaCal) : même liste modifiable (catégorie d'un événement), avec l'ordre d'affichage.
+// Combien d'événements portent cet élément (pour prévenir avant de le supprimer).
+export async function countEventsWithListItem(listKey, code) {
+  const { data, error } = await supabase.rpc("count_events_with_list_item", { p_list: listKey, p_code: code });
+  if (error) {
+    console.error("countEventsWithListItem:", error);
+    return { error };
+  }
+  return { count: Number(data) || 0 };
+}
+
+// Supprimer un élément : le retire de tous les événements qui le portent et de l'ordre de sa liste, puis le supprime (ou
+// le masque, s'il vient de la liste figée) — en une seule opération côté base. Rend le nombre d'événements modifiés.
+export async function deleteEventListItem(listKey, { code, fr, groupTitle }) {
+  const { data, error } = await supabase.rpc("delete_event_list_item", { p_list: listKey, p_code: code, p_fr: fr, p_group_title: groupTitle });
+  if (error) {
+    console.error("deleteEventListItem:", error);
+    return { error };
+  }
+  return { removedFrom: Number(data) || 0 };
+}
+
 // Fiche Marque : mêmes listes modifiables (classification et type de marque), avec l'ordre d'affichage.
 // Combien de marques portent cet élément (pour prévenir avant de le supprimer).
 export async function countBrandsWithListItem(listKey, code) {

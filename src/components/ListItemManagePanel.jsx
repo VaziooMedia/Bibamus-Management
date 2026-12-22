@@ -196,7 +196,7 @@ export function ListItemManagePanel({ list, item, custom, onSave, onCount, onDel
             )}
           </p>
           {deleteNoticeFor(list, item) && (
-            <p role="note" style={{ fontSize: "12.5px", color: "#FF9500", marginTop: 0, marginBottom: "10px", lineHeight: 1.5 }}>
+            <p role="note" style={{ fontSize: "12.5px", color: "#FF9500", marginTop: 0, marginBottom: "10px", lineHeight: 1.5, whiteSpace: "pre-line" }}>
               {deleteNoticeFor(list, item)}
             </p>
           )}

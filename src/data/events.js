@@ -8,13 +8,10 @@ import { normalizeSearchText } from "../utils.js";
    des lieux visibles dans l'app et ayant une position sur la carte, encore à venir ou en cours.
    Les heures s'encodent et s'affichent en heure de Belgique (comme dans l'app), quel que soit le fuseau de l'ordinateur. */
 
-// Mêmes codes que BIBACAL_CATEGORIES dans l'app (bibamus-web/src/data/bibaCal.js). Une catégorie inconnue s'affiche telle quelle.
-export const EVENT_CATEGORIES = [
-  { value: "concert", label: "Concert" },
-  { value: "dj", label: "Soirée DJ" },
-];
-
-export const eventCategoryLabel = (value) => (EVENT_CATEGORIES.find((c) => c.value === value) || {}).label || value;
+// Les catégories d'un événement (colonne `categories`, plusieurs, dans l'ordre choisi à l'encodage : la première est la principale) viennent de la liste modifiable
+// « event_category » (voir EVENT_CATEGORY_LIST dans customLists.js) : ajout, renommage, suppression et ordre se font depuis le formulaire.
+// Le texte d'un événement dans la liste : « Souper + Concert + Soirée DJ » (`labelOf` : le nom d'un code, voir itemLabelResolver) ; vide s'il n'a aucune catégorie.
+export const eventCategoriesText = (event, labelOf) => (Array.isArray(event.categories) ? event.categories : []).map(labelOf).join(" + ");
 
 // Statuts d'un lieu que `get_nearby_events` laisse passer : un événement dans un lieu d'un autre statut n'apparaît pas dans BibaCal.
 const VISIBLE_VENUE_STATUSES = ["to_process", "to_fix", "complete"];
@@ -138,7 +135,7 @@ const isHttps = (value) => {
 // `starts_at` et `ends_at` sont déjà des dates ISO (ou vides).
 export function validateEvent(f) {
   if (!String(f.title || "").trim()) return "Le titre est obligatoire.";
-  if (!f.category) return "Choisis une catégorie.";
+  if (!Array.isArray(f.categories) || f.categories.length === 0) return "Choisis au moins une catégorie.";
   if (!f.venue_id) return "Choisis un lieu.";
   if (!f.starts_at) return "Le début est obligatoire.";
   if (f.ends_at && new Date(f.ends_at) <= new Date(f.starts_at)) return "La fin doit être postérieure au début.";
@@ -150,7 +147,7 @@ const clean = (f) => ({
   venue_id: f.venue_id,
   title: f.title.trim(),
   description: f.description && f.description.trim() ? f.description.trim() : null,
-  category: f.category,
+  categories: [...new Set(f.categories)],
   starts_at: f.starts_at,
   ends_at: f.ends_at || null,
   link_url: f.link_url && f.link_url.trim() ? f.link_url.trim() : null,
