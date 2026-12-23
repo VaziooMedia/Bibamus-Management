@@ -616,7 +616,7 @@ export function EventsScreen({ myUserId }) {
       },
     },
     {
-      // Les « Chaud ! » (niveau 2) en gras, les « rappelle-moi » (niveau 1) dessous en gris, les « Sans moi » ne comptent pas (décidé le 2026-12-23) ; un tiret quand il n'y a personne ou quand le nombre n'est pas lisible.
+      // Les « On Fire ! » (niveau 2) en gras, les « Rappel » (niveau 1) dessous en gris, les « Nope ! » ne comptent pas (décidé le 2026-12-23 ; renommés par Mehdi le 2026-12-23, anciens « Chaud ! », « rappelle-moi » et « Sans moi ») ; un tiret quand il n'y a personne ou quand le nombre n'est pas lisible.
       key: "participants",
       label: "Participants",
       render: (r) => {
@@ -625,7 +625,7 @@ export function EventsScreen({ myUserId }) {
         return (
           <div data-participants={c.going} style={{ whiteSpace: "nowrap" }}>
             <div style={{ fontSize: "13px", fontWeight: 700, color: INK, fontVariantNumeric: "tabular-nums" }}>{c.going}</div>
-            {c.maybe > 0 && <div style={{ fontSize: "12px", color: MUTED }}>{c.maybe} rappelle-moi</div>}
+            {c.maybe > 0 && <div style={{ fontSize: "12px", color: MUTED }}>{c.maybe} Rappel</div>}
           </div>
         );
       },
