@@ -232,7 +232,7 @@ export function ReportsScreen({ myUserId }) {
     refresh();
   };
 
-  // Un événement signalé : on le masque (réversible depuis l'écran « Événements ») ; les signalements en attente sur lui sont traités ensemble.
+  // Un événement signalé : on le masque (réversible depuis l'écran « BibaCal ») ; les signalements en attente sur lui sont traités ensemble.
   const handleHideEvent = async (report) => {
     setBusyId(report.id);
     const result = await hideReportedEvent(report.entity_id);
@@ -281,7 +281,7 @@ export function ReportsScreen({ myUserId }) {
     refresh();
   };
 
-  // Un événement s'ouvre dans son formulaire complet (celui de l'écran « Événements »), en pleine page ; en le refermant on revient ici.
+  // Un événement s'ouvre dans son formulaire complet (celui de l'écran « BibaCal »), en pleine page ; en le refermant on revient ici.
   if (openEntity?.entityType === "event") {
     const back = () => {
       setOpenEntity(null);
@@ -423,7 +423,7 @@ export function ReportsScreen({ myUserId }) {
                         </button>
                       )}
                     {r.entity_type === "event" ? (
-                      // Un événement ne s'archive pas : on le masque (il reste dans « Événements », où on peut le rétablir). Rien à masquer s'il l'est déjà ou s'il a disparu.
+                      // Un événement ne s'archive pas : on le masque (il reste dans « BibaCal », où on peut le rétablir). Rien à masquer s'il l'est déjà ou s'il a disparu.
                       r.entityDetails && r.entityDetails.status !== "hidden" && (
                         <button
                           onClick={() => handleHideEvent(r)}

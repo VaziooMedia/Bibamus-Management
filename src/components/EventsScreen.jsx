@@ -36,7 +36,7 @@ import {
   uploadEventImage,
   removeEventImage, loadEventParticipationCounts } from "../data/events.js";
 
-// Database → Événements : les concerts et soirées DJ affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
+// Fonctionnalités → BibaCal (écran « Événements » de DataBase jusqu'au 2026-12-23) : les concerts et soirées DJ affichés dans BibaCal (le bouton « Cal » de l'accueil de l'app).
 // Chaque événement est dans un lieu de BibAtlas OU à « un autre endroit » (un carnaval dans une ville, un marché de Noël…), jamais les deux ;
 // il est dans la table `events_directory` (voir bibamus-web/docs/DATABASE.md, « BibaCal »).
 
@@ -688,7 +688,7 @@ export function EventsScreen({ myUserId }) {
   return (
     <div>
       <div style={{ marginBottom: "24px" }}>
-        <PageTitle>Événements</PageTitle>
+        <PageTitle>BibaCal</PageTitle>
       </div>
 
       <div style={{ marginBottom: "14px" }}>

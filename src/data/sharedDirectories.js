@@ -179,7 +179,7 @@ export async function loadEntityDetail(entityType, entityId) {
   if (!table) return null;
   if (entityType === "shop") return loadShopById(entityId);
   if (entityType === "event") {
-    // Même lecture que la liste de l'écran « Événements » (l'événement et son lieu), pour l'ouvrir dans le même formulaire. Lue ici et non depuis events.js, qui importe déjà ce fichier.
+    // Même lecture que la liste de l'écran « BibaCal » (l'événement et son lieu), pour l'ouvrir dans le même formulaire. Lue ici et non depuis events.js, qui importe déjà ce fichier.
     const { data: event, error: eventError } = await supabase.from(table).select("*, venue:public_venues(id, name, city, address, status, lat, lng)").eq("id", entityId).maybeSingle();
     if (eventError) console.error("loadEntityDetail event:", eventError);
     return event || null;
@@ -262,7 +262,7 @@ async function resolvePendingReportsFor(entityType, entityId, status) {
   return { ok: true };
 }
 
-// Un événement signalé : on le masque (réversible depuis l'écran « Événements ») et tous les signalements encore en attente sur lui sont traités ensemble.
+// Un événement signalé : on le masque (réversible depuis l'écran « BibaCal ») et tous les signalements encore en attente sur lui sont traités ensemble.
 export async function hideReportedEvent(eventId) {
   const { error } = await supabase.from("events_directory").update({ status: "hidden", updated_at: new Date().toISOString() }).eq("id", eventId);
   if (error) return { error: error.message };
