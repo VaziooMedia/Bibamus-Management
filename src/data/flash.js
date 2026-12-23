@@ -3,24 +3,27 @@ import { fromBrusselsInput, toBrusselsInput } from "./events.js";
 
 /* ---------------- BIBAFLASH : ANECDOTES ET INFOS EN BREF ----------------
    Table `flash_infos` (voir docs/DATABASE.md de bibamus-web, « BibaFlash ») : une anecdote sur un produit, une marque ou un producteur (jamais un lieu), écrite ici et
-   envoyée en Push à tout le monde au moment de sa publication. Lecture et écriture réservées aux rôles admin et super_admin (une anecdote publiée part en Push à tout le monde) ;
+   envoyée en Push à tout le monde au moment de sa publication. Elle peut avoir plusieurs catégories (`categories`, de une à trois : Orval est un produit ET une marque), une fiche liée facultative
+   par catégorie (`product_id`, `brand_id`, `producer_id`) et un lien facultatif (`link_url`, en https) vers sa page sur le web (SQL 5).
+   Les anciennes colonnes `category` et `entity_id` sont encore remplies (première catégorie et sa fiche) pour que l'app déjà en ligne continue de lire ; un SQL de nettoyage les retirera plus tard. Lecture et écriture réservées aux rôles admin et super_admin (une anecdote publiée part en Push à tout le monde) ;
    l'app n'affiche que les anecdotes « published » dont l'heure de publication est passée (`publish_at <= now()`).
    Le Push (SQL 4) : la tâche `flash-sends` passe toutes les 5 minutes, prend UNE anecdote publiée, due, `send_push` vrai et pas encore envoyée (`push_sent_at` vide), la marque
-   envoyée tout de suite, puis envoie « BibaFlash » + le titre à chaque personne qui a gardé le Push et la catégorie. Une anecdote en retard de plus de 3 heures est marquée sans envoi.
+   envoyée tout de suite, puis envoie « BibaFlash » + le titre à chaque personne qui a gardé le Push et au moins une des catégories de l'anecdote (une seule fois, SQL 6). Une anecdote en retard de plus de 3 heures est marquée sans envoi.
    L'image est facultative (SQL 2, dossier public `flash-images`) : elle garde ses proportions, 1200 px au plus sur le grand côté, WebP (ou JPEG) de 150 Ko au plus. */
 
 export const FLASH_CATEGORIES = [
-  { value: "product", label: "Produit", plural: "Produits", entityType: "drink" },
-  { value: "brand", label: "Marque", plural: "Marques", entityType: "brand" },
-  { value: "producer", label: "Producteur", plural: "Producteurs", entityType: "producer" },
+  { value: "product", label: "Produit", plural: "Produits", entityType: "drink", idField: "product_id" },
+  { value: "brand", label: "Marque", plural: "Marques", entityType: "brand", idField: "brand_id" },
+  { value: "producer", label: "Producteur", plural: "Producteurs", entityType: "producer", idField: "producer_id" },
 ];
 export const FLASH_CATEGORY = Object.fromEntries(FLASH_CATEGORIES.map((c) => [c.value, c]));
 
-// La table où se trouve la fiche liée d'une catégorie (le lien `entity_id` n'a pas de clé étrangère : une fiche supprimée laisse simplement l'anecdote sans lien).
+// La table où se trouve la fiche liée d'une catégorie (les liens `product_id`, `brand_id` et `producer_id` n'ont pas de clé étrangère : une fiche supprimée laisse simplement l'anecdote sans lien).
 const ENTITY_TABLE = { product: "drinks_directory", brand: "brands_directory", producer: "breweries_directory" };
 
 export const FLASH_TITLE_MAX = 80;
 export const FLASH_BODY_MAX = 2000;
+export const FLASH_LINK_MAX = 500;
 // Au-delà de ce retard, `run_flash_sends()` marque l'anecdote traitée sans envoyer de Push (voir SQL 4).
 export const FLASH_PUSH_LATE_MS = 3 * 60 * 60 * 1000;
 
@@ -47,18 +50,29 @@ export function flashPushState(info, now = new Date()) {
 
 /* ---------------- LECTURE ---------------- */
 
-// Toutes les anecdotes (le plus récent en premier), chacune avec le nom de sa fiche liée (`entity_name`, vide si pas de lien ou fiche introuvable) : { items } ou { error }.
+// Les catégories d'une anecdote, dans l'ordre Produit, Marque, Producteur (une anecdote d'avant le SQL 5 n'a que `category`).
+export function flashCategoriesOf(info) {
+  const list = Array.isArray(info.categories) && info.categories.length > 0 ? info.categories : [info.category];
+  return FLASH_CATEGORIES.map((c) => c.value).filter((v) => list.includes(v));
+}
+
+// Toutes les anecdotes (le plus récent en premier), chacune avec ses catégories (`categories`, dans l'ordre) et les fiches liées : `entities` = { product, brand, producer } (chacune { id, name } ou null ; `name` vide si la fiche
+// est introuvable) et `entity_names` = les noms des fiches trouvées, pour les pastilles et la recherche : { items } ou { error }.
 export async function loadFlashInfos() {
   const { data, error } = await supabase.from("flash_infos").select("*").order("publish_at", { ascending: false });
   if (error) {
     console.error("loadFlashInfos:", error);
     return { error: error.message };
   }
-  const items = (data || []).map((i) => ({ ...i, entity_name: "" }));
+  const items = (data || []).map((i) => {
+    const categories = flashCategoriesOf(i);
+    const entities = Object.fromEntries(FLASH_CATEGORIES.map((c) => [c.value, categories.includes(c.value) && i[c.idField] ? { id: i[c.idField], name: "" } : null]));
+    return { ...i, categories, entities, entity_names: [] };
+  });
   // Un seul appel par catégorie pour retrouver les noms des fiches liées. Un échec n'empêche pas d'afficher la liste.
   await Promise.all(
     FLASH_CATEGORIES.map(async (c) => {
-      const ids = [...new Set(items.filter((i) => i.category === c.value && i.entity_id).map((i) => i.entity_id))];
+      const ids = [...new Set(items.filter((i) => i.entities[c.value]).map((i) => i.entities[c.value].id))];
       if (ids.length === 0) return;
       const { data: rows, error: namesError } = await supabase.from(ENTITY_TABLE[c.value]).select("id, name").in("id", ids);
       if (namesError) {
@@ -67,10 +81,13 @@ export async function loadFlashInfos() {
       }
       const names = Object.fromEntries((rows || []).map((r) => [r.id, r.name]));
       items.forEach((i) => {
-        if (i.category === c.value && i.entity_id) i.entity_name = names[i.entity_id] || "";
+        if (i.entities[c.value]) i.entities[c.value].name = names[i.entities[c.value].id] || "";
       });
     })
   );
+  items.forEach((i) => {
+    i.entity_names = FLASH_CATEGORIES.map((c) => (i.entities[c.value] && i.entities[c.value].name) || "").filter(Boolean);
+  });
   return { items };
 }
 
@@ -88,7 +105,9 @@ const isHttps = (value) => {
 
 // Contrôle des champs du formulaire avant l'envoi (la base refait les mêmes contrôles) : un message en français ou null. `publish_at` est déjà une date ISO (ou vide).
 export function validateFlash(f) {
-  if (!FLASH_CATEGORY[f.category]) return "Choisis une catégorie.";
+  const categories = Array.isArray(f.categories) ? f.categories : [];
+  if (categories.length === 0) return "Choisis au moins une catégorie.";
+  if (categories.length > FLASH_CATEGORIES.length || new Set(categories).size !== categories.length || categories.some((c) => !FLASH_CATEGORY[c])) return "Les catégories choisies ne sont pas valides.";
   const title = String(f.title || "").trim();
   if (!title) return "Le titre est obligatoire.";
   if (title.length > FLASH_TITLE_MAX) return `Le titre ne peut pas dépasser ${FLASH_TITLE_MAX} caractères.`;
@@ -97,22 +116,37 @@ export function validateFlash(f) {
   if (body.length > FLASH_BODY_MAX) return `Le texte ne peut pas dépasser ${FLASH_BODY_MAX} caractères.`;
   if (f.status === "published" && !f.publish_at) return "Choisis le jour et l'heure de publication.";
   if (String(f.image_url || "").trim() && !isHttps(f.image_url)) return "L'adresse de l'image doit commencer par https://";
+  const link = String(f.link_url || "").trim();
+  if (link && !(isHttps(link) && !/\s/.test(link))) return "Le lien doit commencer par https:// et ne pas contenir d'espace.";
+  if (link.length > FLASH_LINK_MAX) return `Le lien ne peut pas dépasser ${FLASH_LINK_MAX} caractères.`;
   return null;
 }
 
 const trimOrNull = (value) => (value && String(value).trim() ? String(value).trim() : null);
 
-const clean = (f) => ({
-  category: f.category,
-  entity_id: trimOrNull(f.entity_id),
-  title: f.title.trim(),
-  body: f.body.trim(),
-  image_url: trimOrNull(f.image_url),
-  status: f.status === "published" ? "published" : "draft",
-  // Un brouillon sans date prend le moment de l'enregistrement : la colonne est obligatoire.
-  publish_at: f.publish_at || new Date().toISOString(),
-  send_push: f.send_push !== false,
-});
+// Ce qui est écrit dans la base. Les catégories sont rangées dans l'ordre Produit, Marque, Producteur ; la fiche d'une catégorie décochée n'est jamais gardée.
+// `category` et `entity_id` (anciennes colonnes) reçoivent la première catégorie et sa fiche, pour l'app déjà en ligne.
+const clean = (f) => {
+  const categories = FLASH_CATEGORIES.map((c) => c.value).filter((v) => f.categories.includes(v));
+  const idOf = (c) => (categories.includes(c.value) ? trimOrNull(f[c.idField]) : null);
+  const first = FLASH_CATEGORY[categories[0]];
+  return {
+    categories,
+    product_id: idOf(FLASH_CATEGORY.product),
+    brand_id: idOf(FLASH_CATEGORY.brand),
+    producer_id: idOf(FLASH_CATEGORY.producer),
+    link_url: trimOrNull(f.link_url),
+    category: first.value,
+    entity_id: idOf(first),
+    title: f.title.trim(),
+    body: f.body.trim(),
+    image_url: trimOrNull(f.image_url),
+    status: f.status === "published" ? "published" : "draft",
+    // Un brouillon sans date prend le moment de l'enregistrement : la colonne est obligatoire.
+    publish_at: f.publish_at || new Date().toISOString(),
+    send_push: f.send_push !== false,
+  };
+};
 
 // Création (id vide ; `createdBy` = compte qui encode) ou modification : { item } ou { error }. `updated_at` est renseigné ici (aucun déclencheur côté base).
 // Modifier une anecdote dont le Push est déjà parti (`push_sent_at`) ne le renvoie jamais.
@@ -128,7 +162,7 @@ export async function saveFlash(id, fields, createdBy = null) {
     if (error.code === "PGRST116") return { error: "Modification refusée (droits insuffisants ou anecdote introuvable)." };
     return { error: readable(error) };
   }
-  return { item: { ...data, entity_name: "" } };
+  return { item: data };
 }
 
 // Suppression définitive : { ok: true } ou { error }.
