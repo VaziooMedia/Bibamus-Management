@@ -28,6 +28,8 @@ import {
   timesFromInputs,
   daysFromEvent,
   dayInputToIso,
+  addDaysInput,
+  daysBetweenInputs,
   loadEvents,
   searchVenuesForEvent,
   saveEvent,
@@ -93,6 +95,14 @@ function formFromEvent(e) {
     link_url: e.link_url || "",
     visible: e.status !== "hidden",
   };
+}
+
+// Le formulaire d'une COPIE (décidé par Mehdi le 2026-12-23 : copier un événement, par exemple pour un rendez-vous qui revient) : tout ce que dit l'événement copié (titre, catégories, lieu, organisateur, heures,
+// description, image, lien, visibilité) SAUF la date : le jour de début est vide, il faut le choisir. L'écart entre le début et le dernier jour est gardé (`span_days`) : le jour de fin suit le jour de début choisi.
+// Ni les participants, ni les rappels, ni les signalements ne sont copiés (ils appartiennent à l'événement d'origine).
+function formFromCopy(e) {
+  const base = formFromEvent(e);
+  return { ...base, start_day: "", end_day: "", end_synced: true, span_days: daysBetweenInputs(base.start_day, base.end_day) };
 }
 
 // Colonne « Date(s) » de la liste, en heure de Belgique : la date en chiffres, un tiret et le jour en entier (« 26/12/2026 - Samedi »), puis en dessous les heures, écrites « 21:00 »
@@ -296,13 +306,15 @@ function VenuePicker({ venue, onPick }) {
   );
 }
 
-export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
-  const initial = event ? formFromEvent(event) : EMPTY_FORM;
+// `event` : l'événement modifié ; `copyOf` : l'événement dont on fait une copie (un nouvel événement rempli comme lui, sans la date) ; `onCopy(event)` : ouvre la copie depuis le formulaire d'un événement.
+export function EventForm({ event, copyOf = null, myUserId, onClose, onSaved, onDeleted, onCopy }) {
+  const source = event || copyOf;
+  const initial = event ? formFromEvent(event) : copyOf ? formFromCopy(copyOf) : EMPTY_FORM;
   const [f, setF] = useState(initial);
   // Ce que la fiche contenait à l'ouverture, pour savoir s'il y a des modifications à enregistrer. Une catégorie supprimée depuis la liste est déjà retirée de
   // l'événement en base : elle sort aussi de ce point de départ, sinon on demanderait d'enregistrer ce qui l'est déjà.
   const [baseline, setBaseline] = useState(initial);
-  const [venue, setVenue] = useState(event ? event.venue : null);
+  const [venue, setVenue] = useState(source ? source.venue : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -311,13 +323,15 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
   // Le jour de fin suit le jour de début (décidé par Mehdi le 2026-12-23) tant qu'on ne l'a pas choisi plus tard (`end_synced`) ; s'il tombe avant le nouveau début, il le rejoint.
   // Un jour de début incomplet (en cours de frappe) ne change rien.
+  // Une copie d'un événement de plusieurs jours (`span_days`) garde l'écart : le jour de fin suit le jour de début choisi, tant qu'on n'a pas choisi soi-même le jour de fin.
   const setStartDay = (day) =>
     setF((prev) => {
       if (!day) return { ...prev, start_day: day };
+      if (prev.span_days > 0) return { ...prev, start_day: day, end_day: addDaysInput(day, prev.span_days), end_synced: false };
       const follows = prev.end_synced || !prev.end_day || prev.end_day < day;
       return { ...prev, start_day: day, end_day: follows ? day : prev.end_day, end_synced: follows ? true : prev.end_synced };
     });
-  const setEndDay = (day) => setF((prev) => ({ ...prev, end_day: day, end_synced: !day || day === prev.start_day }));
+  const setEndDay = (day) => setF((prev) => ({ ...prev, end_day: day, end_synced: !day || day === prev.start_day, span_days: 0 }));
   const dirty = JSON.stringify(f) !== JSON.stringify(baseline);
 
   const close = () => {
@@ -392,7 +406,7 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
       f.place_mode === "place"
         ? (() => {
             const p = { name: f.place_name, street: f.place_street, street_number: f.place_street_number, postal_code: f.place_postal_code, city: f.place_city };
-            return { ...p, ...(knownPlacePosition(event, p) || { lat: null, lng: null }) };
+            return { ...p, ...(knownPlacePosition(source, p) || { lat: null, lng: null }) };
           })()
         : null;
     const result = await saveEvent(
@@ -411,6 +425,14 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
     onSaved(result.event);
   };
 
+  // Copier : la version ENREGISTRÉE de l'événement (les modifications pas encore enregistrées ne sont pas reprises : on le demande).
+  const copy = () => {
+    if (dirty && !confirm("Des modifications n'ont pas été enregistrées. Copier quand même la version enregistrée ?")) return;
+    sessionImages.current.forEach((url) => removeEventImage(url));
+    sessionImages.current = [];
+    onCopy(event);
+  };
+
   const remove = async () => {
     if (!confirm(`Supprimer définitivement "${event.title}" ?`)) return;
     setSaving(true);
@@ -427,10 +449,22 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
 
   return (
     <div>
-      <button onClick={close} style={{ ...linkButton, marginBottom: "14px" }}>
-        ← Retour aux événements
-      </button>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", maxWidth: "560px", marginBottom: "14px" }}>
+        <button onClick={close} style={linkButton}>
+          ← Retour aux événements
+        </button>
+        {event && onCopy && (
+          <button data-event-copy onClick={copy} disabled={saving} style={linkButton}>
+            Copier cet événement
+          </button>
+        )}
+      </div>
       <PageTitle>{event ? "Modifier l'événement" : "Nouvel événement"}</PageTitle>
+      {copyOf && (
+        <p data-copy-of style={{ fontSize: "12px", color: MUTED, margin: "6px 0 0" }}>
+          Copie de « {copyOf.title} » : choisis la date.
+        </p>
+      )}
 
       <div style={{ maxWidth: "560px", marginTop: "22px" }}>
         <Field label="Titre *">
@@ -536,7 +570,7 @@ export function EventsScreen({ myUserId }) {
   const [events, setEvents] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
-  const [editing, setEditing] = useState(null); // null | "new" | un événement
+  const [editing, setEditing] = useState(null); // null | "new" | un événement | { copyOf: un événement } (sa copie)
   const [busyId, setBusyId] = useState(null);
   const [filter, setFilter] = useState("upcoming");
   // Les modifications de la liste des catégories (noms renommés, éléments ajoutés), pour afficher les bons noms.
@@ -573,8 +607,10 @@ export function EventsScreen({ myUserId }) {
   if (editing) {
     return (
       <EventForm
-        key={editing === "new" ? "new" : editing.id}
-        event={editing === "new" ? null : editing}
+        key={editing === "new" ? "new" : editing.copyOf ? `copy-${editing.copyOf.id}` : editing.id}
+        event={editing === "new" || editing.copyOf ? null : editing}
+        copyOf={editing !== "new" && editing.copyOf ? editing.copyOf : null}
+        onCopy={(e) => setEditing({ copyOf: e })}
         myUserId={myUserId}
         onClose={() => {
           // Une catégorie supprimée ou renommée dans le formulaire change aussi la liste : on la relit.
