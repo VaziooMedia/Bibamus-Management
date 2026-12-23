@@ -156,6 +156,41 @@ const PLACE_MODES = [
   { value: "place", label: "Autre endroit" },
 ];
 
+// Une heure avec une petite croix pour l'effacer (décidé par Mehdi le 2026-12-23 : l'heure de fin « se modifie mais ne se supprime pas »). Le champ natif ne s'efface que segment par segment
+// (heures, minutes, matin / après-midi) et en laisse parfois un morceau affiché alors que la valeur est déjà vide : la croix apparaît dans les deux cas et vide tout (le champ est recréé).
+// `clearable` faux : la croix n'existe pas pour ce champ, mais sa place reste réservée pour que les heures de début et de fin restent alignées.
+function ClearableTime({ value, onChange, label, clearable = true }) {
+  const [key, setKey] = useState(0);
+  const [partial, setPartial] = useState(false);
+  const clear = () => {
+    onChange("");
+    setPartial(false);
+    setKey((k) => k + 1);
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "2px", flex: "0 0 auto" }}>
+      <input
+        key={key}
+        type="time"
+        value={value}
+        onChange={(e) => {
+          setPartial(e.target.validity.badInput);
+          onChange(e.target.value);
+        }}
+        style={{ ...inputStyle, width: "120px" }}
+        aria-label={label}
+      />
+      {clearable && (value || partial) ? (
+        <button type="button" data-clear-time onClick={clear} title="Effacer l'heure" aria-label={`Effacer : ${label}`} style={{ flex: "0 0 auto", width: "26px", background: "none", border: "none", color: MUTED, cursor: "pointer", fontSize: "14px", lineHeight: 1, padding: "6px 0" }}>
+          ✕
+        </button>
+      ) : (
+        <span aria-hidden="true" style={{ flex: "0 0 auto", width: "26px" }} />
+      )}
+    </div>
+  );
+}
+
 const ORGANIZER_MODES = [
   { value: "venue", label: "Le lieu" },
   { value: "other", label: "Autre" },
@@ -443,7 +478,7 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
             <Field label="Début *">
               <div style={{ display: "flex", gap: "8px" }}>
                 <input type="date" value={f.start_day} onChange={(e) => set({ start_day: e.target.value })} style={{ ...inputStyle, flex: "1 1 auto", minWidth: 0 }} aria-label="Jour de début" />
-                <input type="time" value={f.start_time} onChange={(e) => set({ start_time: e.target.value })} style={{ ...inputStyle, flex: "0 0 auto", width: "120px" }} aria-label="Heure de début" />
+                <ClearableTime value={f.start_time} onChange={(v) => set({ start_time: v })} label="Heure de début" clearable={false} />
               </div>
             </Field>
           </div>
@@ -451,7 +486,7 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
             <Field label="Fin (facultatif)">
               <div style={{ display: "flex", gap: "8px" }}>
                 <input type="date" value={f.end_day} min={f.start_day || undefined} onChange={(e) => set({ end_day: e.target.value })} style={{ ...inputStyle, flex: "1 1 auto", minWidth: 0 }} aria-label="Jour de fin" />
-                <input type="time" value={f.end_time} onChange={(e) => set({ end_time: e.target.value })} style={{ ...inputStyle, flex: "0 0 auto", width: "120px" }} aria-label="Heure de fin" />
+                <ClearableTime value={f.end_time} onChange={(v) => set({ end_time: v })} label="Heure de fin" />
               </div>
             </Field>
           </div>
