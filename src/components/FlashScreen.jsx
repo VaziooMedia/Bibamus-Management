@@ -13,6 +13,7 @@ import {
   FLASH_STATUSES,
   FLASH_TITLE_MAX,
   FLASH_BODY_MAX,
+  FLASH_LINK_MAX,
   FLASH_PUSH_LATE_MS,
   flashStatus,
   flashPushState,
@@ -25,7 +26,7 @@ import {
   removeFlashImage,
 } from "../data/flash.js";
 
-// Communication → BibaFlash : les anecdotes sur les produits, marques et producteurs, envoyées en Push à tout le monde à l'heure choisie (bouton « BibaFlash » de l'accueil de l'app).
+// Communication → BibaFlash : les anecdotes sur les produits, marques et producteurs, envoyées en Push à l'heure choisie aux personnes qui ont gardé au moins une de leurs catégories (bouton « BibaFlash » de l'accueil de l'app).
 // Elles sont dans la table `flash_infos` (voir bibamus-web/docs/DATABASE.md, « BibaFlash »). Réservé aux administrateurs : une anecdote publiée part en Push à tout le monde.
 
 const CARD = "#16273D";
@@ -43,19 +44,23 @@ const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", 
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const linkButton = { background: "none", border: "none", color: CYAN, fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 
-// `category` : vide tant qu'on n'a pas choisi (rien n'est coché d'avance : une anecdote part à tout le monde).
+// `categories` : vide tant qu'on n'a pas choisi (rien n'est coché d'avance) ; une ou plusieurs (Orval est un produit ET une marque). `product_id`, `brand_id` et `producer_id` : la fiche liée de chaque catégorie cochée (facultative).
+// `link_url` : le lien facultatif (https) vers la page de l'anecdote.
 // `state` : « draft » (brouillon : invisible, aucun Push) ou « published » ; le jour et l'heure de publication (`pub_day`, `pub_time`, heure de Belgique) ne comptent que publiée.
 // `send_push` : coché d'avance ; décoché, l'anecdote est publiée sans Push (par exemple pour remplir l'historique).
-const EMPTY_FORM = { category: "", entity_id: "", title: "", body: "", image_url: "", state: "draft", pub_day: "", pub_time: "", send_push: true };
+const EMPTY_FORM = { categories: [], product_id: "", brand_id: "", producer_id: "", title: "", body: "", image_url: "", link_url: "", state: "draft", pub_day: "", pub_time: "", send_push: true };
 
 function formFromItem(i) {
   const at = inputsFromPublishAt(i.publish_at);
   return {
-    category: i.category,
-    entity_id: i.entity_id || "",
+    categories: i.categories || [],
+    product_id: i.product_id || "",
+    brand_id: i.brand_id || "",
+    producer_id: i.producer_id || "",
     title: i.title || "",
     body: i.body || "",
     image_url: i.image_url || "",
+    link_url: i.link_url || "",
     state: i.status === "published" ? "published" : "draft",
     pub_day: at.day,
     pub_time: at.time,
@@ -68,7 +73,28 @@ const STATES = [
   { value: "published", label: "Publié" },
 ];
 
-const CATEGORY_OPTIONS = FLASH_CATEGORIES.map((c) => ({ value: c.value, label: c.label }));
+// Les catégories : des boutons à cocher (une ou plusieurs), dans l'ordre fixe Produit, Marque, Producteur.
+function CategoryToggles({ value, onToggle }) {
+  return (
+    <div role="group" aria-label="Catégories" data-flash-categories style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+      {FLASH_CATEGORIES.map((c) => {
+        const on = value.includes(c.value);
+        return (
+          <button
+            key={c.value}
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            onClick={() => onToggle(c.value)}
+            style={{ border: `2px solid ${on ? GREEN : BORDER}`, borderRadius: "10px", padding: "7px 14px", fontWeight: 700, fontSize: "12.5px", cursor: "pointer", background: on ? GREEN : "transparent", color: on ? BG : INK }}
+          >
+            {c.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function StatusPill({ status }) {
   const s = FLASH_STATUSES[status];
@@ -162,7 +188,8 @@ const nowInputs = () => inputsFromPublishAt(new Date().toISOString());
 export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
   const initial = item ? formFromItem(item) : EMPTY_FORM;
   const [f, setF] = useState(initial);
-  const [entity, setEntity] = useState(item && item.entity_id ? { id: item.entity_id, name: item.entity_name || "" } : null);
+  // Les fiches liées choisies, par catégorie : { product, brand, producer } (chacune { id, name } ou null).
+  const [entities, setEntities] = useState(() => (item && item.entities ? item.entities : { product: null, brand: null, producer: null }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -201,15 +228,19 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
     set({ image_url: "" });
   };
 
-  // Changer de catégorie retire la fiche liée (elle appartient à une autre table).
-  const setCategory = (category) => {
-    if (category === f.category) return;
-    setEntity(null);
-    set({ category, entity_id: "" });
+  // Cocher ou décocher une catégorie ; décocher retire sa fiche liée (la fiche d'une catégorie qui n'est plus cochée ne serait pas gardée).
+  const toggleCategory = (value) => {
+    const category = FLASH_CATEGORY[value];
+    if (f.categories.includes(value)) {
+      setEntities((prev) => ({ ...prev, [value]: null }));
+      set({ categories: f.categories.filter((c) => c !== value), [category.idField]: "" });
+    } else {
+      set({ categories: FLASH_CATEGORIES.map((c) => c.value).filter((c) => c === value || f.categories.includes(c)) });
+    }
   };
-  const pickEntity = (e) => {
-    setEntity(e);
-    set({ entity_id: e ? e.id : "" });
+  const pickEntity = (value, e) => {
+    setEntities((prev) => ({ ...prev, [value]: e }));
+    set({ [FLASH_CATEGORY[value].idField]: e ? e.id : "" });
   };
 
   // Passer en « Publié » : le jour et l'heure prennent le moment présent quand ils sont vides ou déjà passés (une anecdote publiée avec une heure passée de plus de 3 heures n'envoie pas de Push) ;
@@ -248,7 +279,7 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
     setError(null);
     const result = await saveFlash(
       item ? item.id : null,
-      { category: f.category, entity_id: f.entity_id, title: f.title, body: f.body, image_url: f.image_url, status: f.state, publish_at: f.state === "published" ? publishAt : publishAtFromInputs(f.pub_day, f.pub_time), send_push: f.send_push },
+      { categories: f.categories, product_id: f.product_id, brand_id: f.brand_id, producer_id: f.producer_id, title: f.title, body: f.body, image_url: f.image_url, link_url: f.link_url, status: f.state, publish_at: f.state === "published" ? publishAt : publishAtFromInputs(f.pub_day, f.pub_time), send_push: f.send_push },
       myUserId || null
     );
     setSaving(false);
@@ -284,13 +315,21 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
       <PageTitle>{item ? "Modifier l'anecdote" : "Nouvelle anecdote"}</PageTitle>
 
       <div style={{ maxWidth: "560px", marginTop: "22px" }}>
-        <Field label="Catégorie *">
-          <Segmented value={f.category} options={CATEGORY_OPTIONS} onChange={setCategory} label="Catégorie" />
+        <Field label="Catégories * (une ou plusieurs)">
+          <CategoryToggles value={f.categories} onToggle={toggleCategory} />
         </Field>
 
-        <Field label="Fiche liée (facultatif)">
-          <EntityPicker category={f.category} entity={entity} onPick={pickEntity} />
-        </Field>
+        {f.categories.length === 0 ? (
+          <Field label="Fiche liée (facultatif)">
+            <p style={{ fontSize: "12px", color: MUTED, margin: 0 }}>Choisis d'abord la catégorie.</p>
+          </Field>
+        ) : (
+          FLASH_CATEGORIES.filter((c) => f.categories.includes(c.value)).map((c) => (
+            <Field key={c.value} label={`Fiche ${c.label} (facultatif)`}>
+              <EntityPicker category={c.value} entity={entities[c.value]} onPick={(e) => pickEntity(c.value, e)} />
+            </Field>
+          ))
+        )}
 
         <Field label="Titre *">
           <input value={f.title} onChange={(e) => set({ title: e.target.value })} maxLength={FLASH_TITLE_MAX} style={inputStyle} aria-label="Titre" />
@@ -306,6 +345,22 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
           <AdminPhotoField label="Image (1200×800, facultatif)" photoUrl={f.image_url} aspect="banner" contain onUpload={uploadImage} onDelete={clearImage} uploading={uploadingImage} />
           <p style={{ fontSize: "11.5px", color: MUTED, margin: "-8px 0 16px" }}>Horizontale (3:2) conseillée. Une image plus grande est réduite toute seule (150 Ko au plus).</p>
         </div>
+
+        <Field label="Lien (facultatif)">
+          <input
+            value={f.link_url}
+            onChange={(e) => set({ link_url: e.target.value })}
+            maxLength={FLASH_LINK_MAX}
+            inputMode="url"
+            style={inputStyle}
+            aria-label="Lien"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck="false"
+          />
+          <p style={{ fontSize: "11.5px", color: MUTED, margin: "6px 0 0" }}>Un clic sur l'image, dans l'app, ouvre cette page (adresse en https).</p>
+        </Field>
 
         <Field label="État">
           <Segmented value={f.state} options={STATES} onChange={setState} label="État" />
@@ -323,7 +378,7 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
         )}
 
         <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "0 0 10px" }}>
-          <span style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>Envoyer un Push à tout le monde</span>
+          <span style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>Envoyer un Push aux personnes concernées</span>
           <OnOffSwitch on={f.send_push} onChange={(v) => set({ send_push: v })} label="Envoyer un Push" />
         </div>
         <p style={{ fontSize: "11.5px", color: MUTED, margin: "0 0 18px", whiteSpace: "pre-line" }}>
@@ -422,7 +477,7 @@ export function FlashScreen({ myUserId }) {
   const now = new Date();
   // Une ligne du tableau = l'anecdote (`_item`, telle que la base la renvoie) + les valeurs qui servent à trier et à chercher.
   const rows = (items || [])
-    .map((i) => ({ ...i, _item: i, state: flashStatus(i, now), push: flashPushState(i, now), category_label: FLASH_CATEGORY[i.category] ? FLASH_CATEGORY[i.category].label : i.category }))
+    .map((i) => ({ ...i, _item: i, state: flashStatus(i, now), push: flashPushState(i, now), category_label: i.categories.map((c) => FLASH_CATEGORY[c].label).join(", ") }))
     .filter((r) => filter === "all" || r.state === filter);
 
   const columns = [
@@ -443,8 +498,8 @@ export function FlashScreen({ myUserId }) {
         <div>
           <div style={{ fontWeight: 700 }}>{r.title}</div>
           <div data-flash-tags style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" }}>
-            {[r.category_label, r.entity_name].filter(Boolean).map((t) => (
-              <span key={t} style={{ background: "#1E3047", borderRadius: "999px", padding: "1px 8px", fontSize: "10.5px", fontWeight: 600, color: MUTED, whiteSpace: "nowrap" }}>
+            {[...r.categories.map((c) => FLASH_CATEGORY[c].label), ...r.entity_names].map((t, n) => (
+              <span key={`${n}-${t}`} style={{ background: "#1E3047", borderRadius: "999px", padding: "1px 8px", fontSize: "10.5px", fontWeight: 600, color: MUTED, whiteSpace: "nowrap" }}>
                 {t}
               </span>
             ))}
@@ -483,7 +538,7 @@ export function FlashScreen({ myUserId }) {
           onAdd={() => setEditing("new")}
           addLabel="Nouvelle anecdote"
           searchPlaceholder="Rechercher Anecdotes"
-          extraSearchFields={(r) => [formatEventDateLine(r.publish_at), FLASH_STATUSES[r.state].label, r.category_label, r.entity_name, r.body]}
+          extraSearchFields={(r) => [formatEventDateLine(r.publish_at), FLASH_STATUSES[r.state].label, r.category_label, r.entity_names.join(" "), r.body]}
           filterKey={filter}
           rowProps={(r) => ({ "data-flash-row": r.id })}
         />
