@@ -5,6 +5,8 @@ import { DataTable } from "./DataTable.jsx";
 import { AdminPhotoField } from "./AdminPhotoField.jsx";
 import { DayField, TimeField } from "./DateTimeFields.jsx";
 import { Field, Segmented } from "./EventsScreen.jsx";
+import { AddressAutocomplete } from "./AddressAutocomplete.jsx";
+import { COUNTRY_ISO_CODES } from "../constants.js";
 import { searchEntitiesByName } from "../data/sharedDirectories.js";
 import { formatEventDay, formatEventTime, formatEventDateLine, formatEventNumericDay } from "../data/events.js";
 import {
@@ -14,9 +16,12 @@ import {
   FLASH_TITLE_MAX,
   FLASH_BODY_MAX,
   FLASH_LINK_MAX,
+  FLASH_PLACE_MAX,
+  FLASH_RADIUS_DEFAULT,
   FLASH_PUSH_LATE_MS,
   flashStatus,
   flashPushState,
+  knownFlashPosition,
   publishAtFromInputs,
   inputsFromPublishAt,
   loadFlashInfos,
@@ -38,6 +43,7 @@ const RED = "#FF3B4E";
 const CYAN = "#00C8FF";
 const AMBER = "#FFB020";
 const BG = "#0D1B2A";
+const GEOAPIFY_CONFIGURED = !!(typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_GEOAPIFY_API_KEY);
 
 const inputStyle = { width: "100%", boxSizing: "border-box", padding: "9px 10px", borderRadius: "8px", border: `2px solid ${BORDER}`, background: BG, color: INK, fontSize: "13px" };
 const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", padding: "10px 18px", fontWeight: 700, fontSize: "13px", color: BG, cursor: "pointer" };
@@ -46,9 +52,10 @@ const linkButton = { background: "none", border: "none", color: CYAN, fontWeight
 
 // `categories` : vide tant qu'on n'a pas choisi (rien n'est coché d'avance) ; une ou plusieurs (Orval est un produit ET une marque). `product_id`, `brand_id` et `producer_id` : la fiche liée de chaque catégorie cochée (facultative).
 // `link_url` : le lien facultatif (https) vers la page de l'anecdote.
+// `place_postal_code`, `place_city` et `place_radius` : le lieu facultatif (la commune, Belgique) et son rayon en km (25 d'avance) ; sans commune, l'anecdote est pour tout le monde. Le code postal n'est pas gardé : seule la commune l'est (`place_name`).
 // `state` : « draft » (brouillon : invisible, aucun Push) ou « published » ; le jour et l'heure de publication (`pub_day`, `pub_time`, heure de Belgique) ne comptent que publiée.
 // `send_push` : coché d'avance ; décoché, l'anecdote est publiée sans Push (par exemple pour remplir l'historique).
-const EMPTY_FORM = { categories: [], product_id: "", brand_id: "", producer_id: "", title: "", body: "", image_url: "", link_url: "", state: "draft", pub_day: "", pub_time: "", send_push: true };
+const EMPTY_FORM = { categories: [], product_id: "", brand_id: "", producer_id: "", title: "", body: "", image_url: "", link_url: "", place_postal_code: "", place_city: "", place_radius: String(FLASH_RADIUS_DEFAULT), state: "draft", pub_day: "", pub_time: "", send_push: true };
 
 function formFromItem(i) {
   const at = inputsFromPublishAt(i.publish_at);
@@ -61,6 +68,9 @@ function formFromItem(i) {
     body: i.body || "",
     image_url: i.image_url || "",
     link_url: i.link_url || "",
+    place_postal_code: "",
+    place_city: i.place_name || "",
+    place_radius: String(i.radius_km || FLASH_RADIUS_DEFAULT),
     state: i.status === "published" ? "published" : "draft",
     pub_day: at.day,
     pub_time: at.time,
@@ -279,7 +289,7 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
     setError(null);
     const result = await saveFlash(
       item ? item.id : null,
-      { categories: f.categories, product_id: f.product_id, brand_id: f.brand_id, producer_id: f.producer_id, title: f.title, body: f.body, image_url: f.image_url, link_url: f.link_url, status: f.state, publish_at: f.state === "published" ? publishAt : publishAtFromInputs(f.pub_day, f.pub_time), send_push: f.send_push },
+      { categories: f.categories, product_id: f.product_id, brand_id: f.brand_id, producer_id: f.producer_id, title: f.title, body: f.body, image_url: f.image_url, link_url: f.link_url, place_city: f.place_city, place_postal_code: f.place_postal_code, place_radius: f.place_radius, ...(knownFlashPosition(item, f.place_city) ? { place_lat: knownFlashPosition(item, f.place_city).lat, place_lng: knownFlashPosition(item, f.place_city).lng } : {}), status: f.state, publish_at: f.state === "published" ? publishAt : publishAtFromInputs(f.pub_day, f.pub_time), send_push: f.send_push },
       myUserId || null
     );
     setSaving(false);
@@ -361,6 +371,49 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
           />
           <p style={{ fontSize: "11.5px", color: MUTED, margin: "6px 0 0" }}>Un clic sur l'image, dans l'app, ouvre cette page (adresse en https).</p>
         </Field>
+
+        <div data-flash-place style={{ marginBottom: "16px" }}>
+          <label style={{ display: "block", fontSize: "12px", color: MUTED, fontWeight: 600, marginBottom: "6px" }}>Lieu (facultatif)</label>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "12px", maxWidth: "460px" }}>
+            {GEOAPIFY_CONFIGURED ? (
+              <AddressAutocomplete
+                postalCode={f.place_postal_code}
+                city={f.place_city}
+                countryIsoCode={COUNTRY_ISO_CODES.belgique}
+                onPostalCodeChange={(v) => set({ place_postal_code: v })}
+                onCityChange={(v) => set({ place_city: v })}
+              />
+            ) : (
+              <>
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", color: MUTED, fontWeight: 600, marginBottom: "4px" }}>Code postal</label>
+                  <input value={f.place_postal_code} onChange={(e) => set({ place_postal_code: e.target.value })} style={inputStyle} aria-label="Code postal" />
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", color: MUTED, fontWeight: 600, marginBottom: "4px" }}>Commune</label>
+                  <input value={f.place_city} onChange={(e) => set({ place_city: e.target.value })} maxLength={FLASH_PLACE_MAX} style={inputStyle} aria-label="Commune" />
+                </div>
+              </>
+            )}
+          </div>
+          {f.place_city.trim() && (
+            <div data-flash-radius style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "10px" }}>
+              <label style={{ fontSize: "12px", color: MUTED, fontWeight: 600 }} htmlFor="flash-radius">
+                Rayon (km)
+              </label>
+              <input
+                id="flash-radius"
+                value={f.place_radius}
+                onChange={(e) => set({ place_radius: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+                inputMode="numeric"
+                style={{ ...inputStyle, width: "76px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
+                aria-label="Rayon en kilomètres"
+                autoComplete="off"
+              />
+            </div>
+          )}
+          <p style={{ fontSize: "11.5px", color: MUTED, margin: "6px 0 0" }}>Sans lieu, pour tout le monde. Avec un lieu, seulement pour les personnes dans ce rayon (vue et Push).</p>
+        </div>
 
         <Field label="État">
           <Segmented value={f.state} options={STATES} onChange={setState} label="État" />
@@ -503,6 +556,11 @@ export function FlashScreen({ myUserId }) {
                 {t}
               </span>
             ))}
+            {r.place_name && (
+              <span data-flash-place-tag style={{ background: "#1E3047", borderRadius: "999px", padding: "1px 8px", fontSize: "10.5px", fontWeight: 600, color: CYAN, whiteSpace: "nowrap" }}>
+                {r.place_name} {r.radius_km} km
+              </span>
+            )}
           </div>
         </div>
       ),
@@ -538,7 +596,7 @@ export function FlashScreen({ myUserId }) {
           onAdd={() => setEditing("new")}
           addLabel="Nouvelle anecdote"
           searchPlaceholder="Rechercher Anecdotes"
-          extraSearchFields={(r) => [formatEventDateLine(r.publish_at), FLASH_STATUSES[r.state].label, r.category_label, r.entity_names.join(" "), r.body]}
+          extraSearchFields={(r) => [formatEventDateLine(r.publish_at), FLASH_STATUSES[r.state].label, r.category_label, r.entity_names.join(" "), r.place_name || "", r.body]}
           filterKey={filter}
           rowProps={(r) => ({ "data-flash-row": r.id })}
         />

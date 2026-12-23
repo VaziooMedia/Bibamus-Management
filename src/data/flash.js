@@ -1,10 +1,12 @@
 import { supabase } from "../supabaseClient.js";
-import { fromBrusselsInput, toBrusselsInput } from "./events.js";
+import { fromBrusselsInput, toBrusselsInput, geocodeEventPlace } from "./events.js";
 
 /* ---------------- BIBAFLASH : ANECDOTES ET INFOS EN BREF ----------------
    Table `flash_infos` (voir docs/DATABASE.md de bibamus-web, « BibaFlash ») : une anecdote sur un produit, une marque ou un producteur (jamais un lieu), écrite ici et
    envoyée en Push à tout le monde au moment de sa publication. Elle peut avoir plusieurs catégories (`categories`, de une à trois : Orval est un produit ET une marque), une fiche liée facultative
    par catégorie (`product_id`, `brand_id`, `producer_id`) et un lien facultatif (`link_url`, en https) vers sa page sur le web (SQL 5).
+   Un lieu et un rayon facultatifs (`place_name` = la commune, `place_lat`, `place_lng` = son centre, `radius_km` de 1 à 2000, SQL 8) réservent l'anecdote à la région : seules les personnes à moins de ce rayon de leur commune la voient et reçoivent le Push
+   (SQL 9 et 10) ; les personnes dont la position est inconnue la voient aussi. Sans lieu, elle est pour tout le monde. Les quatre colonnes sont remplies ensemble ou pas du tout ; le centre de la commune est calculé à l'enregistrement.
    Les anciennes colonnes `category` et `entity_id` sont encore remplies (première catégorie et sa fiche) pour que l'app déjà en ligne continue de lire ; un SQL de nettoyage les retirera plus tard. Lecture et écriture réservées aux rôles admin et super_admin (une anecdote publiée part en Push à tout le monde) ;
    l'app n'affiche que les anecdotes « published » dont l'heure de publication est passée (`publish_at <= now()`).
    Le Push (SQL 4) : la tâche `flash-sends` passe toutes les 5 minutes, prend UNE anecdote publiée, due, `send_push` vrai et pas encore envoyée (`push_sent_at` vide), la marque
@@ -24,6 +26,9 @@ const ENTITY_TABLE = { product: "drinks_directory", brand: "brands_directory", p
 export const FLASH_TITLE_MAX = 80;
 export const FLASH_BODY_MAX = 2000;
 export const FLASH_LINK_MAX = 500;
+export const FLASH_PLACE_MAX = 120;
+export const FLASH_RADIUS_DEFAULT = 25;
+export const FLASH_RADIUS_MAX = 2000;
 // Au-delà de ce retard, `run_flash_sends()` marque l'anecdote traitée sans envoyer de Push (voir SQL 4).
 export const FLASH_PUSH_LATE_MS = 3 * 60 * 60 * 1000;
 
@@ -119,10 +124,27 @@ export function validateFlash(f) {
   const link = String(f.link_url || "").trim();
   if (link && !(isHttps(link) && !/\s/.test(link))) return "Le lien doit commencer par https:// et ne pas contenir d'espace.";
   if (link.length > FLASH_LINK_MAX) return `Le lien ne peut pas dépasser ${FLASH_LINK_MAX} caractères.`;
+  // Le lieu : la commune ou rien (un code postal seul ne suffit pas), et son rayon.
+  const city = String(f.place_city || "").trim();
+  if (!city) return String(f.place_postal_code || "").trim() ? "Choisis la commune du lieu, ou efface le code postal." : null;
+  if (city.length > FLASH_PLACE_MAX) return `La commune ne peut pas dépasser ${FLASH_PLACE_MAX} caractères.`;
+  if (!/^\d+$/.test(String(f.place_radius || "").trim()) || Number(f.place_radius) < 1 || Number(f.place_radius) > FLASH_RADIUS_MAX) return `Le rayon doit être un nombre entier de 1 à ${FLASH_RADIUS_MAX} km.`;
   return null;
 }
 
+// La position déjà enregistrée d'une anecdote, tant que la commune n'a pas changé : { lat, lng } ou null (le rayon ne change pas la position).
+export function knownFlashPosition(item, city) {
+  if (!item || item.place_lat == null || item.place_lng == null) return null;
+  return String(item.place_name || "").trim().toLowerCase() === String(city || "").trim().toLowerCase() ? { lat: item.place_lat, lng: item.place_lng } : null;
+}
+
 const trimOrNull = (value) => (value && String(value).trim() ? String(value).trim() : null);
+
+// Le lieu écrit dans la base : les quatre colonnes ensemble (commune, centre, rayon) ou toutes vides (pour tout le monde). `f.place` = { city, lat, lng, radius_km } déjà positionné, ou null.
+const placeColumns = (place) =>
+  place
+    ? { place_name: place.city.trim(), place_lat: place.lat, place_lng: place.lng, radius_km: Number(place.radius_km) }
+    : { place_name: null, place_lat: null, place_lng: null, radius_km: null };
 
 // Ce qui est écrit dans la base. Les catégories sont rangées dans l'ordre Produit, Marque, Producteur ; la fiche d'une catégorie décochée n'est jamais gardée.
 // `category` et `entity_id` (anciennes colonnes) reçoivent la première catégorie et sa fiche, pour l'app déjà en ligne.
@@ -136,6 +158,7 @@ const clean = (f) => {
     brand_id: idOf(FLASH_CATEGORY.brand),
     producer_id: idOf(FLASH_CATEGORY.producer),
     link_url: trimOrNull(f.link_url),
+    ...placeColumns(f.place),
     category: first.value,
     entity_id: idOf(first),
     title: f.title.trim(),
@@ -150,10 +173,19 @@ const clean = (f) => {
 
 // Création (id vide ; `createdBy` = compte qui encode) ou modification : { item } ou { error }. `updated_at` est renseigné ici (aucun déclencheur côté base).
 // Modifier une anecdote dont le Push est déjà parti (`push_sent_at`) ne le renvoie jamais.
+// Un lieu sans position connue (`place.lat` vide) est placé ici, après les contrôles : { error } si Geoapify ne trouve pas la commune, sans rien enregistrer.
 export async function saveFlash(id, fields, createdBy = null) {
   const invalid = validateFlash(fields);
   if (invalid) return { error: invalid };
-  const payload = { ...clean(fields), updated_at: new Date().toISOString() };
+  let place = String(fields.place_city || "").trim()
+    ? { city: fields.place_city, radius_km: fields.place_radius, lat: fields.place_lat == null ? null : fields.place_lat, lng: fields.place_lng == null ? null : fields.place_lng }
+    : null;
+  if (place && (place.lat == null || place.lng == null)) {
+    const position = await geocodeEventPlace({ street: "", city: place.city });
+    if (position.error) return { error: position.error };
+    place = { ...place, ...position };
+  }
+  const payload = { ...clean({ ...fields, place }), updated_at: new Date().toISOString() };
   const query = id ? supabase.from("flash_infos").update(payload).eq("id", id) : supabase.from("flash_infos").insert({ ...payload, created_by: createdBy });
   const { data, error } = await query.select("*").single();
   if (error) {
