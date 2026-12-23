@@ -124,7 +124,7 @@ function StatusPill({ status }) {
   );
 }
 
-function Field({ label, hint, children }) {
+export function Field({ label, hint, children }) {
   return (
     <div style={{ marginBottom: "16px" }}>
       <label style={{ fontSize: "12.5px", color: MUTED, marginBottom: "6px", display: "block", fontWeight: 600 }}>{label}</label>
@@ -137,7 +137,7 @@ function Field({ label, hint, children }) {
 const venueLine = (v) => [v.city, v.address].filter(Boolean).join(" · ");
 
 // Deux choix côte à côte (même style que « Période » dans la liste).
-function Segmented({ value, options, onChange, label }) {
+export function Segmented({ value, options, onChange, label }) {
   return (
     <div role="radiogroup" aria-label={label} style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden", maxWidth: "100%", flexWrap: "wrap" }}>
       {options.map((o) => {

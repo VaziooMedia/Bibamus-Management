@@ -1,13 +1,15 @@
 import React, { useState, useRef } from "react";
 
 // `ratio` (facultatif, ex. "3 / 1") : le cadre prend exactement ces proportions au lieu d'une hauteur fixe, pour que l'aperçu montre ce que l'app montrera.
-export function AdminPhotoField({ label, photoUrl, aspect = "square", ratio, onUpload, onDelete, uploading }) {
+// `contain` (facultatif) : l'image s'affiche en entier dans le cadre, sans être recadrée (images aux proportions libres, comme BibaFlash).
+export function AdminPhotoField({ label, photoUrl, aspect = "square", ratio, contain = false, onUpload, onDelete, uploading }) {
   const inputRef = useRef(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   // L'aperçu local ne sert que pendant l'envoi. Ensuite on montre l'image réellement enregistrée : si l'envoi échoue, l'ancienne image (ou le cadre vide) revient ;
   // si l'image est retirée avec ✕, le cadre se vide.
   const displayUrl = uploading ? previewUrl || photoUrl : photoUrl;
-  const height = ratio ? undefined : aspect === "banner" ? "140px" : "160px";
+  // `contain` : cadre bas tant qu'il n'y a pas d'image (« Ajouter »), plus haut pour montrer l'image en entier.
+  const height = ratio ? undefined : contain ? (displayUrl ? "200px" : "84px") : aspect === "banner" ? "140px" : "160px";
   const width = aspect === "banner" ? "100%" : "160px";
 
   const handleChange = (e) => {
@@ -28,7 +30,7 @@ export function AdminPhotoField({ label, photoUrl, aspect = "square", ratio, onU
           aspectRatio: ratio,
           borderRadius: "10px",
           border: "2px solid #28405C",
-          background: displayUrl ? `#16273D url(${displayUrl}) center/cover no-repeat` : "#16273D",
+          background: displayUrl ? `#16273D url(${displayUrl}) center/${contain ? "contain" : "cover"} no-repeat` : "#16273D",
           position: "relative",
           overflow: "hidden",
         }}

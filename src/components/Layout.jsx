@@ -11,6 +11,8 @@ const COMMUNICATION_ITEMS = [
   { key: "chatUsers", label: "Chats Users" },
   { key: "chatBusiness", label: "Chat Business" },
   { key: "notifications", label: "Notifications" },
+  // BibaFlash : anecdotes sur les produits, marques et producteurs, envoyées en Push à tout le monde (table `flash_infos`) ; réservé aux administrateurs, comme toute cette section.
+  { key: "flash", label: "BibaFlash" },
 ];
 
 const DATABASE_ITEMS = [
