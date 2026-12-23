@@ -180,7 +180,7 @@ export async function loadEvents() {
 }
 
 // Le nombre de participants de chaque événement (SQL 9, fonction réservée au personnel ; la table des participations reste fermée) :
-// { counts: { [id de l'événement]: { going (niveau 2 : « Chaud ! » ; avant le SQL 11 : niveaux 2 et 3), maybe (niveau 1 : « Rappelle-moi » ; avant le SQL 11 : « peut-être ») } } } ou { error } (par exemple tant que le script n'est pas lancé : la colonne montre alors un tiret).
+// { counts: { [id de l'événement]: { going (niveau 2 : « On Fire ! » ; avant le SQL 11 : niveaux 2 et 3), maybe (niveau 1 : « Rappel » ; avant le SQL 11 : « peut-être ») } } } ou { error } (par exemple tant que le script n'est pas lancé : la colonne montre alors un tiret).
 export async function loadEventParticipationCounts() {
   const { data, error } = await supabase.rpc("get_event_participation_counts");
   if (error) {
