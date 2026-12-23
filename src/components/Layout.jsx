@@ -171,10 +171,11 @@ const ROLE_LABELS = {
 export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, myUserId, myFirstName, myLastName, myAvatarUrl, onSelectResult, children }) {
   const contentRef = useRef(null);
 
-  // Le vrai conteneur défile pour son propre contenu — sans ce vrai reset, changer d'écran
-  // depuis un vrai bouton situé bas dans le vrai menu latéral laisse le vrai nouvel écran
-  // affiché à la vraie même hauteur de défilement que le précédent.
+  // Changer d'écran ramène toujours en haut de page. Ce qui défile, c'est la FENÊTRE (la mise en page n'a pas de hauteur fixe : `minHeight: 100vh`), pas le cadre du contenu ;
+  // le reset du seul cadre ne faisait rien, et le nouvel écran s'affichait à la même hauteur que le précédent (en bas de page, titre hors de vue, page qui semble vide).
+  // Le cadre est remis en haut aussi, au cas où il deviendrait un jour le conteneur qui défile.
   useEffect(() => {
+    window.scrollTo(0, 0);
     contentRef.current?.scrollTo(0, 0);
   }, [current]);
   const isDatabaseScreen = DATABASE_ITEMS.some((i) => i.key === current) || current === "database";
