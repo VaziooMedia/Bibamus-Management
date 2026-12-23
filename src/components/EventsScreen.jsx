@@ -5,6 +5,7 @@ import { SimpleListField } from "./SimpleListField.jsx";
 import { AddressAutocomplete } from "./AddressAutocomplete.jsx";
 import { DataTable } from "./DataTable.jsx";
 import { AdminPhotoField } from "./AdminPhotoField.jsx";
+import { DayField, TimeField } from "./DateTimeFields.jsx";
 import { COUNTRY_ISO_CODES } from "../constants.js";
 import { EVENT_CATEGORY_LIST, itemLabelResolver } from "../data/customLists.js";
 import { loadCustomListItems } from "../data/sharedDirectories.js";
@@ -60,7 +61,7 @@ const linkButton = { background: "none", border: "none", color: CYAN, fontWeight
 // `organizer_mode` : « venue » (l'organisateur est le lieu : colonne `organizer` vide) ou « other » (texte libre, `organizer`, 100 caractères au plus ; SQL 17). `organizer_known` : la base connaît la colonne (la ligne lue la contient) ;
 // tant que le SQL 17 n'est pas lancé, `organizer` n'est jamais envoyé, pour ne pas faire échouer l'enregistrement.
 // `place_mode` : « venue » (un lieu de BibAtlas, `venue_id`) ou « place » (un autre endroit : `place_name` = nom ou lieu-dit facultatif, rue et numéro facultatifs, code postal facultatif, commune obligatoire).
-const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", organizer_mode: "venue", organizer: "", organizer_known: false, description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
+const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", organizer_mode: "venue", organizer: "", organizer_known: false, end_synced: true, description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
 
 function formFromEvent(e) {
   const start = toBrusselsInput(e.starts_at);
@@ -84,7 +85,9 @@ function formFromEvent(e) {
     image_url: e.image_url || "",
     start_day: start.slice(0, 10),
     start_time: start.slice(11, 16),
-    end_day: endDay,
+    // Le jour de fin est toujours écrit (le même jour que le début quand l'événement tient en un jour) ; `end_synced` : il suit le jour de début.
+    end_day: endDay || start.slice(0, 10),
+    end_synced: !endDay,
     end_time: end.slice(11, 16),
     link_url: e.link_url || "",
     visible: e.status !== "hidden",
@@ -301,6 +304,15 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   // Les images envoyées pendant ce formulaire et pas encore enregistrées : retirées du dossier si on les remplace, les retire ou ferme sans enregistrer.
   const sessionImages = useRef([]);
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
+  // Le jour de fin suit le jour de début (décidé par Mehdi le 2026-12-23) tant qu'on ne l'a pas choisi plus tard (`end_synced`) ; s'il tombe avant le nouveau début, il le rejoint.
+  // Un jour de début incomplet (en cours de frappe) ne change rien.
+  const setStartDay = (day) =>
+    setF((prev) => {
+      if (!day) return { ...prev, start_day: day };
+      const follows = prev.end_synced || !prev.end_day || prev.end_day < day;
+      return { ...prev, start_day: day, end_day: follows ? day : prev.end_day, end_synced: follows ? true : prev.end_synced };
+    });
+  const setEndDay = (day) => setF((prev) => ({ ...prev, end_day: day, end_synced: !day || day === prev.start_day }));
   const dirty = JSON.stringify(f) !== JSON.stringify(baseline);
 
   const close = () => {
@@ -442,16 +454,16 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
           <div style={{ flex: "1 1 250px" }}>
             <Field label="Début *">
               <div style={{ display: "flex", gap: "8px" }}>
-                <input type="date" value={f.start_day} onChange={(e) => set({ start_day: e.target.value })} style={{ ...inputStyle, flex: "1 1 auto", minWidth: 0 }} aria-label="Jour de début" />
-                <input type="time" value={f.start_time} onChange={(e) => set({ start_time: e.target.value })} style={{ ...inputStyle, flex: "0 0 auto", width: "120px" }} aria-label="Heure de début" />
+                <DayField value={f.start_day} onChange={setStartDay} label="Jour de début" />
+                <TimeField value={f.start_time} onChange={(v) => set({ start_time: v })} label="Heure de début" />
               </div>
             </Field>
           </div>
           <div style={{ flex: "1 1 250px" }}>
             <Field label="Fin (facultatif)">
               <div style={{ display: "flex", gap: "8px" }}>
-                <input type="date" value={f.end_day} min={f.start_day || undefined} onChange={(e) => set({ end_day: e.target.value })} style={{ ...inputStyle, flex: "1 1 auto", minWidth: 0 }} aria-label="Jour de fin" />
-                <input type="time" value={f.end_time} onChange={(e) => set({ end_time: e.target.value })} style={{ ...inputStyle, flex: "0 0 auto", width: "120px" }} aria-label="Heure de fin" />
+                <DayField value={f.end_day} onChange={setEndDay} label="Jour de fin" min={f.start_day} />
+                <TimeField value={f.end_time} onChange={(v) => set({ end_time: v })} label="Heure de fin" clearable />
               </div>
             </Field>
           </div>
