@@ -61,7 +61,7 @@ const linkButton = { background: "none", border: "none", color: CYAN, fontWeight
 // `organizer_mode` : « venue » (l'organisateur est le lieu : colonne `organizer` vide) ou « other » (texte libre, `organizer`, 100 caractères au plus ; SQL 17). `organizer_known` : la base connaît la colonne (la ligne lue la contient) ;
 // tant que le SQL 17 n'est pas lancé, `organizer` n'est jamais envoyé, pour ne pas faire échouer l'enregistrement.
 // `place_mode` : « venue » (un lieu de BibAtlas, `venue_id`) ou « place » (un autre endroit : `place_name` = nom ou lieu-dit facultatif, rue et numéro facultatifs, code postal facultatif, commune obligatoire).
-const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", organizer_mode: "venue", organizer: "", organizer_known: false, end_synced: true, description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
+const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", organizer_mode: "venue", organizer: "", organizer_known: false, no_hours: false, end_synced: true, description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
 
 function formFromEvent(e) {
   const start = toBrusselsInput(e.starts_at);
@@ -84,7 +84,8 @@ function formFromEvent(e) {
     description: e.description || "",
     image_url: e.image_url || "",
     start_day: start.slice(0, 10),
-    start_time: start.slice(11, 16),
+    no_hours: e.time_mode === "day",
+    start_time: e.time_mode === "day" ? "" : start.slice(11, 16),
     // Le jour de fin est toujours écrit (le même jour que le début quand l'événement tient en un jour) ; `end_synced` : il suit le jour de début.
     end_day: endDay || start.slice(0, 10),
     end_synced: !endDay,
@@ -100,6 +101,10 @@ function formFromEvent(e) {
 function whenLines(event) {
   const day = formatEventDateLine(event.starts_at);
   const start = formatEventTime(event.starts_at);
+  if (event.time_mode === "day") {
+    const { last } = daysFromEvent(event);
+    return { day, time: last ? `Sans heure → ${formatEventNumericDay(dayInputToIso(last))}` : "Sans heure" };
+  }
   if (!eventHasEndHour(event)) {
     const { last } = daysFromEvent(event);
     const from = `À partir de ${start}`;
@@ -360,15 +365,18 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
   };
 
   // Les heures du formulaire → { time_mode, starts_at, ends_at } (voir `timesFromInputs`) ; null tant que le début n'est pas complet.
-  const times = timesFromInputs({ startDay: f.start_day, startTime: f.start_time, endDay: f.end_day, endTime: f.end_time });
+  const times = timesFromInputs({ startDay: f.start_day, startTime: f.start_time, endDay: f.end_day, endTime: f.end_time, noHours: f.no_hours });
   const timesError = times && times.error ? times.error : null;
   const startIso = times && !times.error ? times.starts_at : null;
   const endIso = times && !times.error ? times.ends_at : null;
   const withEndHour = times && times.time_mode === "hours";
+  const lastDay = f.end_day && f.end_day > f.start_day ? f.end_day : "";
   // La ligne « Dans l'app » sous les champs : ce que les utilisateurs liront.
   const dateSummary = !startIso
     ? null
-    : withEndHour
+    : f.no_hours
+      ? `${lastDay ? `du ${formatEventDay(startIso)} au ${formatEventDay(dayInputToIso(lastDay))}` : formatEventDay(startIso)}, toute la journée`
+      : withEndHour
       ? `${formatEventDay(startIso)}, de ${formatEventTime(startIso)} à ${formatEventTime(endIso)}${eventDayKey(endIso) !== eventDayKey(startIso) ? ` (${formatEventShortDay(endIso)})` : ""}`
       : `${f.end_day && f.end_day > f.start_day ? `du ${formatEventDay(startIso)} au ${formatEventDay(dayInputToIso(f.end_day))}` : formatEventDay(startIso)}, à partir de ${formatEventTime(startIso)}`;
 
@@ -389,7 +397,7 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
         : null;
     const result = await saveEvent(
       event ? event.id : null,
-      { ...f, venue_id: f.place_mode === "venue" ? f.venue_id : "", place, starts_at: startIso, ends_at: endIso, time_mode: times ? times.time_mode : "hours", status: f.visible ? "published" : "hidden" },
+      { ...f, venue_id: f.place_mode === "venue" ? f.venue_id : "", place, starts_at: startIso, ends_at: endIso, time_mode: times ? times.time_mode : f.no_hours ? "day" : "hours", status: f.visible ? "published" : "hidden" },
       myUserId || null
     );
     setSaving(false);
@@ -455,7 +463,7 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
             <Field label="Début *">
               <div style={{ display: "flex", gap: "8px" }}>
                 <DayField value={f.start_day} onChange={setStartDay} label="Jour de début" />
-                <TimeField value={f.start_time} onChange={(v) => set({ start_time: v })} label="Heure de début" />
+                {!f.no_hours && <TimeField value={f.start_time} onChange={(v) => set({ start_time: v })} label="Heure de début" />}
               </div>
             </Field>
           </div>
@@ -463,16 +471,20 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
             <Field label="Fin (facultatif)">
               <div style={{ display: "flex", gap: "8px" }}>
                 <DayField value={f.end_day} onChange={setEndDay} label="Jour de fin" min={f.start_day} />
-                <TimeField value={f.end_time} onChange={(v) => set({ end_time: v })} label="Heure de fin" clearable />
+                {!f.no_hours && <TimeField value={f.end_time} onChange={(v) => set({ end_time: v })} label="Heure de fin" clearable />}
               </div>
             </Field>
           </div>
         </div>
-        <p style={{ fontSize: "11.5px", color: MUTED, margin: "-6px 0 18px" }}>
-          {!f.end_time && <>Sans heure de fin, l'événement reste affiché jusqu'à 6 h du matin, le lendemain du dernier jour.</>}
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "0 0 10px" }}>
+          <span style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>Sans heure</span>
+          <OnOffSwitch on={f.no_hours} onChange={(v) => set({ no_hours: v })} label="Sans heure" />
+        </div>
+        <p style={{ fontSize: "11.5px", color: MUTED, margin: "0 0 18px" }}>
+          {!f.no_hours && !f.end_time && <>Sans heure de fin, l'événement reste affiché jusqu'à 6 h du matin, le lendemain du dernier jour.</>}
           {dateSummary && (
             <>
-              {!f.end_time && <br />}
+              {!f.no_hours && !f.end_time && <br />}
               <span data-date-summary style={{ color: INK }}>Dans l'app : {dateSummary}</span>
             </>
           )}

@@ -120,7 +120,8 @@ export function formatEventDateLine(iso) {
    Avec une heure de fin : `time_mode` « hours », `starts_at` et `ends_at` tels que saisis (« De 21:00 à 23:30 » dans l'app).
    Sans heure de fin : « À partir de 18:00 » dans l'app (suivi de « jusqu'au 16 févr. » sur plusieurs jours). `time_mode` « day_evening » (aucun nouveau SQL) ; `starts_at` est le début
    tapé et `ends_at` tombe le lendemain du DERNIER jour à 6 h (heure de Belgique) : l'événement reste affiché jusqu'à 6 h du matin. Un seul jour : le dernier jour est le jour du début.
-   Les anciennes valeurs « day » (minuit → minuit) et « evening » (18 h → 6 h) se lisent encore ; elles sont réécrites en « day_evening » à la prochaine modification. */
+   Sans heure (interrupteur « Sans heure », 2026-12-23) : `time_mode` « day », minuit du premier jour → minuit qui suit le dernier jour ; « Toute la journée » dans la liste de l'app, aucune heure sur la fiche.
+   L'ancienne valeur « evening » (18 h → 6 h) se lit encore ; elle est réécrite en « day_evening » à la prochaine modification. */
 
 const TIME_MODE_VALUES = ["hours", "day", "evening", "day_evening"];
 // Un événement avec une heure de fin saisie (« De 21:00 à 23:30 ») ; sinon « À partir de … ».
@@ -142,7 +143,15 @@ export const dayInputToIso = (day) => fromBrusselsInput(`${day}T12:00`);
 // Les quatre champs du formulaire (jour et heure de début, jour et heure de fin facultatifs) → { time_mode, starts_at, ends_at } (ISO) ;
 // { error } si la fin ne suit pas le début ; null si le jour ou l'heure de début manque.
 // Un jour de fin vide veut dire le même jour que le début ; avec une heure de fin, la fin doit tomber après le début (un événement de nuit : choisir le lendemain).
-export function timesFromInputs({ startDay, startTime, endDay, endTime }) {
+// `noHours` (l'interrupteur « Sans heure », décidé par Mehdi le 2026-12-23 : par défaut il faut choisir une heure, mais celui qui encode peut décider qu'il n'y en a pas) : seuls les jours comptent,
+// `time_mode` « day », `starts_at` = minuit du premier jour, `ends_at` = minuit qui suit le DERNIER jour (l'événement reste affiché jusqu'à la fin du dernier jour) ; la base exige une fin sans heures.
+export function timesFromInputs({ startDay, startTime, endDay, endTime, noHours = false }) {
+  if (noHours) {
+    if (!isDayInput(startDay)) return null;
+    const last = isDayInput(endDay) ? endDay : startDay;
+    if (last < startDay) return { error: "La date de fin ne peut pas précéder le début." };
+    return { time_mode: "day", starts_at: fromBrusselsInput(`${startDay}T00:00`), ends_at: fromBrusselsInput(`${nextDayInput(last)}T00:00`) };
+  }
   if (!isDayInput(startDay) || !isTimeInput(startTime)) return null;
   const starts_at = fromBrusselsInput(`${startDay}T${startTime}`);
   if (!starts_at) return null;
@@ -222,7 +231,7 @@ export function validateEvent(f) {
     if (!f.place) return "Choisis un lieu.";
     if (!String(f.place.city || "").trim()) return "Indique la commune.";
   }
-  if (!f.starts_at) return "Le jour et l'heure de début sont obligatoires.";
+  if (!f.starts_at) return f.time_mode === "day" ? "Le jour de début est obligatoire." : "Le jour et l'heure de début sont obligatoires.";
   if (f.ends_at && new Date(f.ends_at) <= new Date(f.starts_at)) return "La fin doit être postérieure au début.";
   if (f.time_mode && f.time_mode !== "hours" && !f.ends_at) return "Le dernier jour est obligatoire sans heure de fin.";
   if (f.organizer_mode === "other") {
