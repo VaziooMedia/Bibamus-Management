@@ -7,7 +7,7 @@ import { fromBrusselsInput, toBrusselsInput, geocodeEventPlace } from "./events.
    par catégorie (`product_id`, `brand_id`, `producer_id`) et un lien facultatif (`link_url`, en https) vers sa page sur le web (SQL 5).
    Un lieu et un rayon facultatifs (`place_name` = la commune, `place_lat`, `place_lng` = son centre, `radius_km` de 1 à 2000, SQL 8) réservent l'anecdote à la région : seules les personnes à moins de ce rayon de leur commune la voient et reçoivent le Push
    (SQL 9 et 10) ; les personnes dont la position est inconnue la voient aussi. Sans lieu, elle est pour tout le monde. Les quatre colonnes sont remplies ensemble ou pas du tout ; le centre de la commune est calculé à l'enregistrement.
-   Les anciennes colonnes `category` et `entity_id` sont encore remplies (première catégorie et sa fiche) pour que l'app déjà en ligne continue de lire ; un SQL de nettoyage les retirera plus tard. Lecture et écriture réservées aux rôles admin et super_admin (une anecdote publiée part en Push à tout le monde) ;
+   Les anciennes colonnes `category` et `entity_id` ont été retirées par le SQL 11 (nettoyage) : seules `categories` et les trois colonnes de fiche existent. Lecture et écriture réservées aux rôles admin et super_admin (une anecdote publiée part en Push à tout le monde) ;
    l'app n'affiche que les anecdotes « published » dont l'heure de publication est passée (`publish_at <= now()`).
    Le Push (SQL 4) : la tâche `flash-sends` passe toutes les 5 minutes, prend UNE anecdote publiée, due, `send_push` vrai et pas encore envoyée (`push_sent_at` vide), la marque
    envoyée tout de suite, puis envoie « BibaFlash » + le titre à chaque personne qui a gardé le Push et au moins une des catégories de l'anecdote (une seule fois, SQL 6). Une anecdote en retard de plus de 3 heures est marquée sans envoi.
@@ -55,9 +55,9 @@ export function flashPushState(info, now = new Date()) {
 
 /* ---------------- LECTURE ---------------- */
 
-// Les catégories d'une anecdote, dans l'ordre Produit, Marque, Producteur (une anecdote d'avant le SQL 5 n'a que `category`).
+// Les catégories d'une anecdote, dans l'ordre Produit, Marque, Producteur.
 export function flashCategoriesOf(info) {
-  const list = Array.isArray(info.categories) && info.categories.length > 0 ? info.categories : [info.category];
+  const list = Array.isArray(info.categories) ? info.categories : [];
   return FLASH_CATEGORIES.map((c) => c.value).filter((v) => list.includes(v));
 }
 
@@ -147,11 +147,9 @@ const placeColumns = (place) =>
     : { place_name: null, place_lat: null, place_lng: null, radius_km: null };
 
 // Ce qui est écrit dans la base. Les catégories sont rangées dans l'ordre Produit, Marque, Producteur ; la fiche d'une catégorie décochée n'est jamais gardée.
-// `category` et `entity_id` (anciennes colonnes) reçoivent la première catégorie et sa fiche, pour l'app déjà en ligne.
 const clean = (f) => {
   const categories = FLASH_CATEGORIES.map((c) => c.value).filter((v) => f.categories.includes(v));
   const idOf = (c) => (categories.includes(c.value) ? trimOrNull(f[c.idField]) : null);
-  const first = FLASH_CATEGORY[categories[0]];
   return {
     categories,
     product_id: idOf(FLASH_CATEGORY.product),
@@ -159,8 +157,6 @@ const clean = (f) => {
     producer_id: idOf(FLASH_CATEGORY.producer),
     link_url: trimOrNull(f.link_url),
     ...placeColumns(f.place),
-    category: first.value,
-    entity_id: idOf(first),
     title: f.title.trim(),
     body: f.body.trim(),
     image_url: trimOrNull(f.image_url),
