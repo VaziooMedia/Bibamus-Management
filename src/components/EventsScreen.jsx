@@ -57,8 +57,10 @@ const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderR
 const linkButton = { background: "none", border: "none", color: CYAN, fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 
 // Début : `start_day` (« AAAA-MM-JJ ») et `start_time` (« 21:00 »), obligatoires. Fin facultative : `end_day` (vide = le même jour) et `end_time` ; sans `end_time`, l'événement n'a pas d'heure de fin (« À partir de … »).
+// `organizer_mode` : « venue » (l'organisateur est le lieu : colonne `organizer` vide) ou « other » (texte libre, `organizer`, 100 caractères au plus ; SQL 17). `organizer_known` : la base connaît la colonne (la ligne lue la contient) ;
+// tant que le SQL 17 n'est pas lancé, `organizer` n'est jamais envoyé, pour ne pas faire échouer l'enregistrement.
 // `place_mode` : « venue » (un lieu de BibAtlas, `venue_id`) ou « place » (un autre endroit : `place_name` = nom ou lieu-dit facultatif, rue et numéro facultatifs, code postal facultatif, commune obligatoire).
-const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
+const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", organizer_mode: "venue", organizer: "", organizer_known: false, description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
 
 function formFromEvent(e) {
   const start = toBrusselsInput(e.starts_at);
@@ -75,6 +77,9 @@ function formFromEvent(e) {
     place_street_number: e.place_street_number || "",
     place_postal_code: e.place_postal_code || "",
     place_city: e.place_city || "",
+    organizer_mode: e.organizer ? "other" : "venue",
+    organizer: e.organizer || "",
+    organizer_known: "organizer" in e,
     description: e.description || "",
     image_url: e.image_url || "",
     start_day: start.slice(0, 10),
@@ -149,6 +154,11 @@ function Segmented({ value, options, onChange, label }) {
 const PLACE_MODES = [
   { value: "venue", label: "Lieu de BibAtlas" },
   { value: "place", label: "Autre endroit" },
+];
+
+const ORGANIZER_MODES = [
+  { value: "venue", label: "Le lieu" },
+  { value: "other", label: "Autre" },
 ];
 
 const smallLabel = { display: "block", fontSize: "12px", color: MUTED, fontWeight: 600, marginBottom: "4px" };
@@ -417,6 +427,15 @@ export function EventForm({ event, myUserId, onClose, onSaved, onDeleted }) {
         >
           <Segmented value={f.place_mode} options={PLACE_MODES} onChange={(v) => set({ place_mode: v })} label="Type de lieu" />
           <div style={{ marginTop: "10px" }}>{f.place_mode === "place" ? <PlaceFields f={f} set={set} /> : <VenuePicker venue={venue} onPick={pickVenue} />}</div>
+        </Field>
+
+        <Field label="Organisateur">
+          <Segmented value={f.organizer_mode} options={ORGANIZER_MODES} onChange={(v) => set({ organizer_mode: v })} label="Organisateur" />
+          {f.organizer_mode === "other" && (
+            <div style={{ marginTop: "10px" }}>
+              <input value={f.organizer} onChange={(e) => set({ organizer: e.target.value })} maxLength={100} style={inputStyle} aria-label="Nom de l'organisateur" />
+            </div>
+          )}
         </Field>
 
         <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>

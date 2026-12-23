@@ -225,6 +225,11 @@ export function validateEvent(f) {
   if (!f.starts_at) return "Le jour et l'heure de début sont obligatoires.";
   if (f.ends_at && new Date(f.ends_at) <= new Date(f.starts_at)) return "La fin doit être postérieure au début.";
   if (f.time_mode && f.time_mode !== "hours" && !f.ends_at) return "Le dernier jour est obligatoire sans heure de fin.";
+  if (f.organizer_mode === "other") {
+    const organizer = String(f.organizer || "").trim();
+    if (!organizer) return "Indique le nom de l'organisateur, ou choisis « Le lieu ».";
+    if (organizer.length > 100) return "Le nom de l'organisateur ne peut pas dépasser 100 caractères.";
+  }
   if (String(f.link_url || "").trim() && !isHttps(f.link_url)) return "Le lien doit commencer par https://";
   if (String(f.image_url || "").trim() && !isHttps(f.image_url)) return "L'adresse de l'image doit commencer par https://";
   return null;
@@ -253,8 +258,15 @@ const placeColumns = (f) => {
   };
 };
 
+// L'organisateur : vide = le lieu (on ne recopie pas son nom). La colonne n'est envoyée que si elle a une valeur ou si la base la connaît déjà (SQL 17) : avant le script, rien ne change.
+const organizerColumn = (f) => {
+  const organizer = f.organizer_mode === "other" ? trimOrNull(f.organizer) : null;
+  return organizer !== null || f.organizer_known ? { organizer } : {};
+};
+
 const clean = (f) => ({
   ...placeColumns(f),
+  ...organizerColumn(f),
   title: f.title.trim(),
   description: trimOrNull(f.description),
   categories: [...new Set(f.categories)],
