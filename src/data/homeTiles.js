@@ -15,7 +15,7 @@ export const HOME_TILES = [
   { key: "play", name: "Play", subtitle: "Jeux et défis autour d'un verre", hasScreen: true, fallback: "soon" },
   { key: "meet", name: "Meet", subtitle: "Découvrir et rencontrer des Bibax", hasScreen: true, fallback: "soon" },
   { key: "care", name: "Care", subtitle: "Suivi santé", hasScreen: false, fallback: "soon" },
-  { key: "flash", name: "Flash", subtitle: "Infos et anecdotes en bref", hasScreen: false, fallback: "soon" },
+  { key: "flash", name: "Flash", subtitle: "Infos et anecdotes en bref", hasScreen: true, fallback: "soon" },
 ];
 
 export const HOME_TILE_STATUSES = [
