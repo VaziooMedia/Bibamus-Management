@@ -22,13 +22,19 @@ const DATABASE_ITEMS = [
   { key: "breweries", label: "Producteurs" },
   // Shops : points de vente de boissons à emporter (supermarchés, négociants, boutiques en ligne…), table `shops_directory`.
   { key: "shops", label: "Shops" },
-  // Événements : concerts et soirées DJ affichés dans BibaCal (bouton « Cal » de l'accueil de l'app), table `events_directory`.
-  { key: "events", label: "Événements" },
   { key: "users", label: "Utilisateurs" },
   { key: "reports", label: "Signalements" },
   // Absent de la vraie liste donnée par l'utilisateur, mais gardé ici pour ne pas perdre l'accès
   // à cet écran existant — à retirer explicitement si l'omission était volontaire.
   { key: "officialStories", label: "Stories officielles" },
+];
+
+// Fonctionnalités (section créée le 2026-12-23, décidée par Mehdi) : l'encodage de ce qui alimente les boutons de l'accueil de l'app, sous DataBase.
+// BibaCal : concerts, soirées DJ et autres événements festifs (bouton « Cal »), table `events_directory` ; l'écran s'appelait « Événements » dans DataBase, sa clé reste `events`.
+// BibaFlash : anecdotes sur les produits, marques et producteurs, envoyées en Push à tout le monde, table `flash_infos` ; réservé aux administrateurs.
+const FEATURES_ITEMS = [
+  { key: "events", label: "BibaCal" },
+  { key: "flash", label: "BibaFlash" },
 ];
 
 const BUSINESS_ITEMS = [
@@ -200,6 +206,7 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
 
   const [communicationOpen, setCommunicationOpen] = useState(true);
   const [databaseSectionOpen, setDatabaseSectionOpen] = useState(true);
+  const [featuresOpen, setFeaturesOpen] = useState(true);
   const [businessSectionOpen, setBusinessSectionOpen] = useState(true);
   const [analyticsOpen, setAnalyticsOpen] = useState(true);
   const [systemOpen, setSystemOpen] = useState(true);
@@ -271,6 +278,7 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
                 ))}
               </div>
             )}
+            <NavButton item={{ key: "events", label: "BibaCal" }} current={current} onNavigate={onNavigate} />
             {myCanModerate && <NavButton item={{ key: "reports", label: "Signalements" }} current={current} onNavigate={onNavigate} badge={pendingReportsCount} />}
             <NavButton item={{ key: "myActivity", label: "Mon activité" }} current={current} onNavigate={onNavigate} />
           </>
@@ -299,6 +307,9 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
               DATABASE_ITEMS.map((item) => (
                 <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} badge={databaseBadge(item)} />
               ))}
+
+            <SectionHeader title="Fonctionnalités" expanded={featuresOpen} onToggle={() => setFeaturesOpen((o) => !o)} />
+            {featuresOpen && FEATURES_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
 
             <SectionHeader title="Business" expanded={businessSectionOpen} onToggle={() => setBusinessSectionOpen((o) => !o)} />
             {businessSectionOpen &&
