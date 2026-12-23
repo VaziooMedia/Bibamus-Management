@@ -137,6 +137,20 @@ export function nextDayInput(day) {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
+// Un jour « AAAA-MM-JJ » plus `n` jours (`n` peut être nul).
+export function addDaysInput(day, n) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+// Le nombre de jours entre deux jours « AAAA-MM-JJ » (0 si l'un des deux manque ou si le second précède le premier).
+export function daysBetweenInputs(from, to) {
+  if (!isDayInput(from) || !isDayInput(to)) return 0;
+  const a = from.split("-").map(Number);
+  const b = to.split("-").map(Number);
+  return Math.max(0, Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000));
+}
+
 // Un jour « AAAA-MM-JJ » (champ « date ») → une date ISO à midi de Belgique, pour l'afficher avec les mêmes fonctions que les autres dates.
 export const dayInputToIso = (day) => fromBrusselsInput(`${day}T12:00`);
 
