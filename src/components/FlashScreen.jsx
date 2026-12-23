@@ -302,7 +302,10 @@ export function FlashForm({ item, myUserId, onClose, onSaved, onDeleted }) {
           <Counter value={f.body} max={FLASH_BODY_MAX} />
         </Field>
 
-        <AdminPhotoField label="Image (facultatif)" photoUrl={f.image_url} aspect="banner" contain onUpload={uploadImage} onDelete={clearImage} uploading={uploadingImage} />
+        <div>
+          <AdminPhotoField label="Image (1200×800, facultatif)" photoUrl={f.image_url} aspect="banner" contain onUpload={uploadImage} onDelete={clearImage} uploading={uploadingImage} />
+          <p style={{ fontSize: "11.5px", color: MUTED, margin: "-8px 0 16px" }}>Horizontale (3:2) conseillée. Une image plus grande est réduite toute seule (150 Ko au plus).</p>
+        </div>
 
         <Field label="État">
           <Segmented value={f.state} options={STATES} onChange={setState} label="État" />
