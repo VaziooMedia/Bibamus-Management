@@ -30,9 +30,11 @@ import {
   dayInputToIso,
   addDaysInput,
   daysBetweenInputs,
+  weeklyDays,
   loadEvents,
   searchVenuesForEvent,
   saveEvent,
+  saveEvents,
   setEventStatus,
   deleteEvent,
   uploadEventImage,
@@ -63,7 +65,7 @@ const linkButton = { background: "none", border: "none", color: CYAN, fontWeight
 // `organizer_mode` : « venue » (l'organisateur est le lieu : colonne `organizer` vide) ou « other » (texte libre, `organizer`, 100 caractères au plus ; SQL 17). `organizer_known` : la base connaît la colonne (la ligne lue la contient) ;
 // tant que le SQL 17 n'est pas lancé, `organizer` n'est jamais envoyé, pour ne pas faire échouer l'enregistrement.
 // `place_mode` : « venue » (un lieu de BibAtlas, `venue_id`) ou « place » (un autre endroit : `place_name` = nom ou lieu-dit facultatif, rue et numéro facultatifs, code postal facultatif, commune obligatoire).
-const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", organizer_mode: "venue", organizer: "", organizer_known: false, no_hours: false, end_synced: true, description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true };
+const EMPTY_FORM = { title: "", categories: [], place_mode: "venue", venue_id: "", place_name: "", place_street: "", place_street_number: "", place_postal_code: "", place_city: "", organizer_mode: "venue", organizer: "", organizer_known: false, no_hours: false, end_synced: true, description: "", image_url: "", start_day: "", start_time: "", end_day: "", end_time: "", link_url: "", visible: true, repeat: false, repeat_until: "" };
 
 function formFromEvent(e) {
   const start = toBrusselsInput(e.starts_at);
@@ -94,6 +96,8 @@ function formFromEvent(e) {
     end_time: end.slice(11, 16),
     link_url: e.link_url || "",
     visible: e.status !== "hidden",
+    repeat: false,
+    repeat_until: "",
   };
 }
 
@@ -385,6 +389,18 @@ export function EventForm({ event, copyOf = null, myUserId, onClose, onSaved, on
   const endIso = times && !times.error ? times.ends_at : null;
   const withEndHour = times && times.time_mode === "hours";
   const lastDay = f.end_day && f.end_day > f.start_day ? f.end_day : "";
+  // Répétition chaque semaine : seulement à la création (un nouvel événement ou une copie), jamais en modification.
+  const repeating = !event && f.repeat;
+  const repeatPlan = repeating ? weeklyDays(f.start_day, f.repeat_until) : { days: [] };
+  const repeatRange = repeatPlan.days && repeatPlan.days.length > 1 ? `du ${formatEventDay(dayInputToIso(repeatPlan.days[0]))} au ${formatEventDay(dayInputToIso(repeatPlan.days[repeatPlan.days.length - 1]))}` : "";
+  // Les champs de début et de fin de chaque date : le jour change, les heures et l'écart entre le début et le dernier jour restent.
+  const weeklyOccurrences = (form) => {
+    const span = daysBetweenInputs(form.start_day, form.end_day);
+    return weeklyDays(form.start_day, form.repeat_until).days.map((day) => {
+      const t = timesFromInputs({ startDay: day, startTime: form.start_time, endDay: form.end_day ? addDaysInput(day, span) : "", endTime: form.end_time, noHours: form.no_hours });
+      return { starts_at: t.starts_at, ends_at: t.ends_at, time_mode: t.time_mode };
+    });
+  };
   // La ligne « Dans l'app » sous les champs : ce que les utilisateurs liront.
   const dateSummary = !startIso
     ? null
@@ -399,6 +415,14 @@ export function EventForm({ event, copyOf = null, myUserId, onClose, onSaved, on
       setError(timesError);
       return;
     }
+    // Plusieurs dates d'un coup : on le dit avant de les créer (il n'y a pas de suppression groupée).
+    if (repeating && startIso) {
+      if (repeatPlan.error) {
+        setError(repeatPlan.error);
+        return;
+      }
+      if (!confirm(`Créer ${repeatPlan.days.length} événements, ${repeatRange} ?`)) return;
+    }
     setSaving(true);
     setError(null);
     // Un autre endroit : la position déjà enregistrée est gardée tant que l'adresse n'a pas changé, sinon elle est recalculée à l'enregistrement.
@@ -409,11 +433,13 @@ export function EventForm({ event, copyOf = null, myUserId, onClose, onSaved, on
             return { ...p, ...(knownPlacePosition(source, p) || { lat: null, lng: null }) };
           })()
         : null;
-    const result = await saveEvent(
-      event ? event.id : null,
-      { ...f, venue_id: f.place_mode === "venue" ? f.venue_id : "", place, starts_at: startIso, ends_at: endIso, time_mode: times ? times.time_mode : f.no_hours ? "day" : "hours", status: f.visible ? "published" : "hidden" },
-      myUserId || null
-    );
+    const base = { ...f, venue_id: f.place_mode === "venue" ? f.venue_id : "", place, status: f.visible ? "published" : "hidden" };
+    const single = { ...base, starts_at: startIso, ends_at: endIso, time_mode: times ? times.time_mode : f.no_hours ? "day" : "hours" };
+    // Répétition chaque semaine (nouvel événement ou copie seulement) : une date par semaine, mêmes heures, même durée en jours ; les heures se calculent date par date (21:00 reste 21:00 après un changement d'heure).
+    const occurrences = repeating && startIso ? weeklyOccurrences(f) : null;
+    const result = occurrences
+      ? await saveEvents(occurrences.map((o) => ({ ...base, ...o })), myUserId || null)
+      : await saveEvent(event ? event.id : null, single, myUserId || null);
     setSaving(false);
     if (result.error) {
       setError(result.error);
@@ -422,7 +448,7 @@ export function EventForm({ event, copyOf = null, myUserId, onClose, onSaved, on
     // L'image de l'événement avant la modification n'est plus utilisée si elle a changé ou été retirée.
     if (event && event.image_url && event.image_url !== result.event.image_url) removeEventImage(event.image_url);
     sessionImages.current = [];
-    onSaved(result.event);
+    onSaved(result.event || result.events[0]);
   };
 
   // Copier : la version ENREGISTRÉE de l'événement (les modifications pas encore enregistrées ne sont pas reprises : on le demande).
@@ -523,6 +549,28 @@ export function EventForm({ event, copyOf = null, myUserId, onClose, onSaved, on
             </>
           )}
         </p>
+
+        {!event && (
+          <div style={{ margin: "0 0 18px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>Répéter chaque semaine</span>
+              <OnOffSwitch on={f.repeat} onChange={(v) => set({ repeat: v })} label="Répéter chaque semaine" />
+              {f.repeat && (
+                <>
+                  <span style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600, marginLeft: "8px" }}>Jusqu'au</span>
+                  <div style={{ width: "170px" }}>
+                    <DayField value={f.repeat_until} onChange={(day) => set({ repeat_until: day })} label="Répéter jusqu'au" min={f.start_day ? addDaysInput(f.start_day, 7) : undefined} />
+                  </div>
+                </>
+              )}
+            </div>
+            {f.repeat && repeatRange && (
+              <p data-repeat-summary style={{ fontSize: "11.5px", color: INK, margin: "7px 0 0" }}>
+                {repeatPlan.days.length} dates, {repeatRange}
+              </p>
+            )}
+          </div>
+        )}
 
         <Field label="Description (facultatif)">
           <textarea value={f.description} onChange={(e) => set({ description: e.target.value })} rows={5} style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit", lineHeight: 1.4 }} aria-label="Description" />

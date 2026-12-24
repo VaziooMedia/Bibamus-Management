@@ -151,6 +151,20 @@ export function daysBetweenInputs(from, to) {
   return Math.max(0, Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000));
 }
 
+// Répétition chaque semaine (décidé par Mehdi le 2026-12-24) : au plus 52 dates (un an), une ligne par date.
+export const EVENT_REPEAT_MAX = 52;
+
+// Les jours d'une répétition chaque semaine : du jour de début au jour « jusqu'au » compris, de 7 en 7 jours (le même jour de la semaine).
+// { days } (vide tant que le jour de début n'est pas complet) ou { error } : pas de dernier jour, moins d'une semaine après le début, ou plus de 52 dates.
+export function weeklyDays(startDay, untilDay) {
+  if (!isDayInput(startDay)) return { days: [] };
+  if (!isDayInput(untilDay)) return { error: "Choisis le dernier jour de la répétition." };
+  if (untilDay < addDaysInput(startDay, 7)) return { error: "Le dernier jour doit tomber au moins une semaine après le début." };
+  const total = Math.floor(daysBetweenInputs(startDay, untilDay) / 7) + 1;
+  if (total > EVENT_REPEAT_MAX) return { error: `${EVENT_REPEAT_MAX} dates au plus (un an) : choisis un dernier jour plus proche.` };
+  return { days: Array.from({ length: total }, (_, i) => addDaysInput(startDay, 7 * i)) };
+}
+
 // Un jour « AAAA-MM-JJ » (champ « date ») → une date ISO à midi de Belgique, pour l'afficher avec les mêmes fonctions que les autres dates.
 export const dayInputToIso = (day) => fromBrusselsInput(`${day}T12:00`);
 
@@ -404,6 +418,30 @@ export async function saveEvent(id, fields, createdBy = null) {
     return { error: readable(error) };
   }
   return { event: data };
+}
+
+// Crée plusieurs événements d'un coup (répétition chaque semaine) : `fieldsList` = les champs de chaque date (même titre, même lieu ; début et fin propres à la date).
+// Une seule écriture, donc tout ou rien ; l'autre endroit n'est géocodé qu'une fois. { events } ou { error }.
+export async function saveEvents(fieldsList, createdBy = null) {
+  if (!fieldsList.length) return { error: "Aucune date à créer." };
+  for (const fields of fieldsList) {
+    const invalid = validateEvent(fields);
+    if (invalid) return { error: invalid };
+  }
+  let place = fieldsList[0].venue_id ? null : fieldsList[0].place;
+  if (place && (place.lat == null || place.lng == null)) {
+    const position = await geocodeEventPlace(place);
+    if (position.error) return { error: position.error };
+    place = { ...place, ...position };
+  }
+  const updated_at = new Date().toISOString();
+  const rows = fieldsList.map((fields) => ({ ...clean({ ...fields, place }), updated_at, created_by: createdBy }));
+  const { data, error } = await supabase.from("events_directory").insert(rows).select(EVENT_SELECT);
+  if (error) {
+    console.error("saveEvents:", error);
+    return { error: readable(error) };
+  }
+  return { events: data || [] };
 }
 
 // Bascule rapide depuis la liste (Visible dans l'app) : { event } ou { error }.
