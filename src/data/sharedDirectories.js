@@ -44,6 +44,26 @@ const ENTITY_SELECT_FIELDS = {
   event: "id, title, starts_at, ends_at, time_mode, venue_id, place_name, place_city, image_url, status",
 };
 
+// Événements PRIVÉS signalés (SQL 33, décidé par Mehdi le 2026-12-26) : la modération ne lit jamais les tables des événements privés ; elle lit, par signalement, la copie du contenu faite par le serveur à l'instant
+// du signalement (titre, description, jour et heure, lieu, organisateur) et l'état actuel de l'événement (`get_private_event_report_preview`, réservée à la modération). Rend { [identifiant du signalement]: aperçu }.
+// Un signalement sans aperçu lisible (fonction absente, copie introuvable) n'a pas d'entrée : l'écran le dit.
+async function loadPrivateEventReportPreviews(reports) {
+  const mine = reports.filter((r) => r.entity_type === "private_event");
+  const result = {};
+  await Promise.all(
+    mine.map(async (r) => {
+      const { data, error } = await supabase.rpc("get_private_event_report_preview", { p_report_id: r.id });
+      if (error) {
+        console.error("loadPrivateEventReportPreviews:", error);
+        return;
+      }
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row) result[r.id] = row;
+    })
+  );
+  return result;
+}
+
 // Détails des publications / commentaires signalés (auteur, état, objet concerné) — via une
 // fonction serveur réservée aux modérateurs : la lecture directe des tables du Pulse ne leur est
 // pas garantie, surtout pour un contenu déjà masqué.
@@ -128,8 +148,13 @@ export async function loadReports(status = "pending") {
   }
 
   const pulseDetails = await loadPulseReportDetails(reports);
+  const privateEventPreviews = await loadPrivateEventReportPreviews(reports);
 
   return reports.map((r) => {
+    if (r.entity_type === "private_event") {
+      const pe = privateEventPreviews[r.id] || null;
+      return { ...r, entityName: pe && pe.copy && pe.copy.title ? pe.copy.title : "(événement introuvable)", entityDetails: null, duplicateDetails: null, privateEventPreview: pe };
+    }
     if (r.entity_type === "pulse_event" || r.entity_type === "pulse_comment") {
       const isEvent = r.entity_type === "pulse_event";
       const pd = pulseDetails[(isEvent ? "event" : "comment") + ":" + r.entity_id] || null;
@@ -267,6 +292,30 @@ export async function hideReportedEvent(eventId) {
   const { error } = await supabase.from("events_directory").update({ status: "hidden", updated_at: new Date().toISOString() }).eq("id", eventId);
   if (error) return { error: error.message };
   return resolvePendingReportsFor("event", eventId, "resolved");
+}
+
+// Masquer ou rétablir un événement privé (`moderate_private_event`, réservée à la modération ; réversible, mais les notifications retirées aux invités à l'instant du masquage ne reviennent pas).
+// Masquer : l'organisateur est prévenu (fil + Push), les invités ne le voient plus. Rétablir : l'événement reprend son statut d'avant.
+async function moderatePrivateEvent(eventId, action) {
+  const { data, error } = await supabase.rpc("moderate_private_event", { p_id: eventId, p_action: action });
+  if (error) return { error: error.message };
+  return { ok: true, status: data };
+}
+
+// Un événement privé signalé : on le masque, et tous les signalements encore en attente sur lui sont traités ensemble (comme pour un événement public).
+export async function hideReportedPrivateEvent(eventId) {
+  const result = await moderatePrivateEvent(eventId, "hide");
+  if (result.error) return result;
+  return resolvePendingReportsFor("private_event", eventId, "resolved");
+}
+
+// Rétablir un événement privé masqué. Depuis « À traiter », les signalements en attente sur lui sont ignorés (comme « Rétablir » d'une publication du Pulse) ; depuis les autres onglets, rien d'autre ne change.
+export async function restoreReportedPrivateEvent(eventId, { dismissPending = false } = {}) {
+  const result = await moderatePrivateEvent(eventId, "restore");
+  if (result.error) return result;
+  if (!dismissPending) return result;
+  const dismissed = await resolvePendingReportsFor("private_event", eventId, "dismissed");
+  return dismissed.error ? dismissed : result;
 }
 
 export async function hidePulseContent(entityType, entityId) {
