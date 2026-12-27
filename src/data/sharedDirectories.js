@@ -1033,10 +1033,15 @@ export async function createPublicVenue(venue) {
 }
 
 export async function updatePublicVenue(id, patch) {
-  const { error } = await supabase.from("public_venues").update(venueToRow(patch, true)).eq("id", id);
+  const { data, error } = await supabase.from("public_venues").update(venueToRow(patch, true)).eq("id", id).select("id");
   if (error) {
     console.error("updatePublicVenue:", error);
     return { error: error.message };
+  }
+  // Une modification refusée par les droits d'accès ne renvoie aucune erreur : aucune ligne n'est modifiée, et il ne faut pas afficher « enregistré ».
+  if (!data || data.length === 0) {
+    console.error("updatePublicVenue: aucune ligne modifiée", id);
+    return { error: "aucune modification n'a été enregistrée (fiche introuvable ou droits insuffisants)." };
   }
   return { ok: true };
 }

@@ -122,7 +122,7 @@ function IconField({ icon, label, children }) {
 }
 
 // venue === null → mode création
-export function VenueDetailPanel({ venue, onClose, onSaved, drinksDirectory, myUserId }) {
+export function VenueDetailPanel({ venue, onClose, onSaved, onMenuSaved, drinksDirectory, myUserId }) {
   const isNew = !venue;
   const [form, setForm] = useState({
     name: venue?.name || "",
@@ -304,7 +304,7 @@ export function VenueDetailPanel({ venue, onClose, onSaved, drinksDirectory, myU
         alert("La fusion a échoué : " + result.error);
         return;
       }
-      onSaved({ ...venue, status: "duplicate", duplicateOfId });
+      onSaved({ ...venue, status: "duplicate", duplicateOfId, menu: venueMenu });
     } else {
       const patch = buildPatch();
       const result = await updatePublicVenue(venue.id, patch);
@@ -313,7 +313,8 @@ export function VenueDetailPanel({ venue, onClose, onSaved, drinksDirectory, myU
         alert("La sauvegarde a échoué : " + result.error);
         return;
       }
-      onSaved({ ...venue, ...patch });
+      // La carte à jour (celle enregistrée depuis l'écran « Carte ») : `venue` est la fiche telle qu'ouverte, avec l'ancienne carte.
+      onSaved({ ...venue, ...patch, menu: venueMenu });
     }
   };
 
@@ -911,7 +912,11 @@ export function VenueDetailPanel({ venue, onClose, onSaved, drinksDirectory, myU
         category={openCategoryScreen}
         drinksDirectory={drinksDirectory || []}
         onClose={() => setOpenCategoryScreen(null)}
-        onMenuUpdated={(newMenu) => setVenueMenu(newMenu)}
+        onMenuUpdated={(newMenu) => {
+          setVenueMenu(newMenu);
+          // La liste des lieux garde la carte enregistrée : sinon, en rouvrant le lieu, on retrouve l'ancienne carte (et un nouvel enregistrement l'écraserait).
+          onMenuSaved?.(venue.id, newMenu);
+        }}
       />
     )}
     </>

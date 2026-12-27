@@ -100,6 +100,7 @@ export function VenuesScreen({ initialVenueId, onInitialVenueOpened, myUserId } 
             setSelected(null);
             setCreating(false);
           }}
+          onMenuSaved={(id, menu) => setVenues((prev) => prev.map((v) => (v.id === id ? { ...v, menu } : v)))}
           onSaved={(updated) => {
             const wasCreating = creating;
             setSelected(null);
