@@ -303,6 +303,7 @@ async function moderatePrivateEvent(eventId, action, reason = "") {
 }
 
 // Un événement privé signalé : on le masque, et tous les signalements encore en attente sur lui sont traités ensemble (comme pour un événement public).
+// Sur un événement DÉJÀ masqué dont l'organisateur a modifié le contenu (élément « edited_after_hide », script 36), le même appel veut dire « garder masqué » : le serveur renvoie la raison à l'organisateur.
 export async function hideReportedPrivateEvent(eventId, reason = "") {
   const result = await moderatePrivateEvent(eventId, "hide", reason);
   if (result.error) return result;
