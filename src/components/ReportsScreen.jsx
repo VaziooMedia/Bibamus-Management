@@ -229,6 +229,8 @@ export function ReportsScreen({ myUserId }) {
   // Quelle fiche garder, par signalement — aucune présumée par défaut, un choix explicite est
   // requis avant de pouvoir confirmer un doublon.
   const [keeperChoice, setKeeperChoice] = useState({});
+  // La raison facultative saisie avant de masquer un événement privé (script 34, décidé par Mehdi le 2026-12-27), par signalement ; elle est transmise à l'organisateur seulement.
+  const [hideReason, setHideReason] = useState({});
 
   const refresh = () => loadReports(tab).then(setReports);
   useEffect(() => {
@@ -294,19 +296,25 @@ export function ReportsScreen({ myUserId }) {
 
   // Événement privé (SQL 33). Une confirmation avant chaque action : masquer prévient l'organisateur et retire aux invités leurs notifications sur l'événement (elles ne reviennent pas au rétablissement).
   const handleHidePrivateEvent = async (report) => {
-    if (!window.confirm("Masquer cet événement privé ?\nL'organisateur sera prévenu. Les invités ne le verront plus et leurs notifications à son sujet seront retirées.")) return;
+    const reason = (hideReason[report.id] || "").trim();
+    if (!window.confirm("Masquer cet événement privé ?\nL'organisateur sera prévenu" + (reason ? " et recevra votre raison." : " (sans raison).") + " Les invités ne le verront plus et leurs notifications à son sujet seront retirées.")) return;
     setBusyId(report.id);
-    const result = await hideReportedPrivateEvent(report.entity_id);
+    const result = await hideReportedPrivateEvent(report.entity_id, reason);
     setBusyId(null);
     if (result.error) {
       alert("Erreur : " + result.error);
       return;
     }
+    setHideReason((prev) => {
+      const next = { ...prev };
+      delete next[report.id];
+      return next;
+    });
     refresh();
   };
 
   const handleRestorePrivateEvent = async (report) => {
-    if (!window.confirm("Rétablir cet événement privé ?\nSes invités le revoient. Les notifications retirées au masquage ne reviennent pas.")) return;
+    if (!window.confirm("Rétablir cet événement privé ?\nL'organisateur en est prévenu. Ses invités le revoient. Les notifications retirées au masquage ne reviennent pas.")) return;
     setBusyId(report.id);
     const result = await restoreReportedPrivateEvent(report.entity_id, { dismissPending: tab === "pending" });
     setBusyId(null);
@@ -478,6 +486,19 @@ export function ReportsScreen({ myUserId }) {
                   </div>
                 ) : tab === "pending" ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    {isPrivateEvent && privateHideable && (
+                      <>
+                        <label htmlFor={`hide-reason-${r.id}`} style={{ fontSize: "11px", color: "#8792A6" }}>Raison du masquage (facultative, vue par l'organisateur)</label>
+                        <input
+                          id={`hide-reason-${r.id}`}
+                          data-hide-reason={r.id}
+                          value={hideReason[r.id] || ""}
+                          maxLength={200}
+                          onChange={(e) => setHideReason((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                          style={{ width: "100%", boxSizing: "border-box", background: "#0D1B2A", border: "2px solid #28405C", borderRadius: "6px", padding: "6px 8px", fontSize: "11.5px", color: "#F2F2E8", fontFamily: "inherit" }}
+                        />
+                      </>
+                    )}
                     {r.reason === "duplicate" && r.duplicate_of_id && !keeperChoice[r.id] && (
                       <p style={{ fontSize: "11.5px", color: "#8792A6", margin: 0 }}>▶ Dépliez la fiche ci-dessus et choisissez laquelle conserver avant de confirmer le doublon.</p>
                     )}

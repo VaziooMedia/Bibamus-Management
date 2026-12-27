@@ -295,16 +295,16 @@ export async function hideReportedEvent(eventId) {
 }
 
 // Masquer ou rétablir un événement privé (`moderate_private_event`, réservée à la modération ; réversible, mais les notifications retirées aux invités à l'instant du masquage ne reviennent pas).
-// Masquer : l'organisateur est prévenu (fil + Push), les invités ne le voient plus. Rétablir : l'événement reprend son statut d'avant.
-async function moderatePrivateEvent(eventId, action) {
-  const { data, error } = await supabase.rpc("moderate_private_event", { p_id: eventId, p_action: action });
+// Masquer : l'organisateur est prévenu (fil + Push) avec une raison facultative (script 34, 200 caractères au plus), les invités ne le voient plus. Rétablir : l'événement reprend son statut d'avant et l'organisateur en est prévenu (script 34).
+async function moderatePrivateEvent(eventId, action, reason = "") {
+  const { data, error } = await supabase.rpc("moderate_private_event", { p_id: eventId, p_action: action, p_reason: reason || null });
   if (error) return { error: error.message };
   return { ok: true, status: data };
 }
 
 // Un événement privé signalé : on le masque, et tous les signalements encore en attente sur lui sont traités ensemble (comme pour un événement public).
-export async function hideReportedPrivateEvent(eventId) {
-  const result = await moderatePrivateEvent(eventId, "hide");
+export async function hideReportedPrivateEvent(eventId, reason = "") {
+  const result = await moderatePrivateEvent(eventId, "hide", reason);
   if (result.error) return result;
   return resolvePendingReportsFor("private_event", eventId, "resolved");
 }
