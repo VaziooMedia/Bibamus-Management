@@ -24,6 +24,8 @@ const REASON_LABELS = {
   harassment: "Harcèlement ou propos blessants",
   personal_info: "Photo ou information personnelle sans accord",
   cancelled: "Événement annulé",
+  // Posé par le serveur (script 36) : l'organisateur d'un événement privé masqué l'a modifié, la modération le réexamine.
+  edited_after_hide: "Modifié par l'organisateur après masquage",
   other: "Autre raison",
 };
 
@@ -182,6 +184,7 @@ function PrivateEventPreview({ report }) {
   const c = d.copy;
   const place = [c.venue_name, c.place_text].filter(Boolean)[0] || "";
   const organizer = [c.organizer_name, c.organizer_code ? `(${c.organizer_code})` : ""].filter(Boolean).join(" ");
+  const isReview = Boolean(c.review);
   const state = !d.event_exists ? "Événement supprimé" : PRIVATE_EVENT_STATES[d.event_status] || d.event_status;
   const stateColor = !d.event_exists ? "#8792A6" : d.event_status === "hidden" ? "#FF3B4E" : "#8792A6";
   const lines = [
@@ -200,10 +203,14 @@ function PrivateEventPreview({ report }) {
         </p>
       ))}
       {c.description && <p style={{ fontSize: "12px", color: "#F2F2E8", margin: 0, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{c.description}</p>}
-      <p style={{ fontSize: "10.5px", color: "#8792A6", margin: 0, fontStyle: "italic" }}>Contenu tel qu'il était au moment du signalement.</p>
-      <p style={{ fontSize: "11px", color: "#8792A6", margin: 0 }}>
-        Signalé par {d.reports_count} {d.reports_count > 1 ? "personnes" : "personne"}
+      <p style={{ fontSize: "10.5px", color: "#8792A6", margin: 0, fontStyle: "italic" }}>
+        {isReview ? "Contenu tel que l'organisateur l'a modifié (sa dernière modification)." : "Contenu tel qu'il était au moment du signalement."}
       </p>
+      {d.reports_count > 0 && (
+        <p style={{ fontSize: "11px", color: "#8792A6", margin: 0 }}>
+          Signalé par {d.reports_count} {d.reports_count > 1 ? "personnes" : "personne"}
+        </p>
+      )}
       <p data-private-event-state style={{ fontSize: "11px", color: stateColor, margin: 0, fontWeight: 700 }}>
         {state}
         {d.event_exists && d.event_status === "hidden" && d.hidden_at ? ` (le ${d.hidden_at.slice(0, 10)})` : ""}
@@ -298,6 +305,25 @@ export function ReportsScreen({ myUserId }) {
   const handleHidePrivateEvent = async (report) => {
     const reason = (hideReason[report.id] || "").trim();
     if (!window.confirm("Masquer cet événement privé ?\nL'organisateur sera prévenu" + (reason ? " et recevra votre raison." : " (sans raison).") + " Les invités ne le verront plus et leurs notifications à son sujet seront retirées.")) return;
+    setBusyId(report.id);
+    const result = await hideReportedPrivateEvent(report.entity_id, reason);
+    setBusyId(null);
+    if (result.error) {
+      alert("Erreur : " + result.error);
+      return;
+    }
+    setHideReason((prev) => {
+      const next = { ...prev };
+      delete next[report.id];
+      return next;
+    });
+    refresh();
+  };
+
+  // Garder masqué (script 36) : l'organisateur a modifié son événement masqué ; la modération le garde masqué. Il reçoit à nouveau la raison (la nouvelle si elle est donnée, sinon l'ancienne).
+  const handleKeepPrivateEventHidden = async (report) => {
+    const reason = (hideReason[report.id] || "").trim();
+    if (!window.confirm("Garder cet événement privé masqué ?\nL'organisateur est prévenu qu'il reste masqué, " + (reason ? "avec votre nouvelle raison." : "avec la raison précédente."))) return;
     setBusyId(report.id);
     const result = await hideReportedPrivateEvent(report.entity_id, reason);
     setBusyId(null);
@@ -411,6 +437,9 @@ export function ReportsScreen({ myUserId }) {
             const pe = r.privateEventPreview;
             const privateHidden = isPrivateEvent && pe && pe.event_exists && pe.event_status === "hidden";
             const privateHideable = isPrivateEvent && pe && pe.event_exists && pe.event_status !== "hidden";
+            // Une modification de l'organisateur sur son événement masqué (script 36) : la modération le rétablit ou le garde masqué.
+            const isReview = isPrivateEvent && r.reason === "edited_after_hide";
+            const privateKeepable = isReview && privateHidden && tab === "pending";
             return (
               <div key={r.id} style={{ background: "#16273D", borderRadius: "8px", padding: "10px 12px", width: "320px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
@@ -425,7 +454,7 @@ export function ReportsScreen({ myUserId }) {
                 <div style={{ borderTop: "1px solid #28405C", margin: "10px 0" }} />
 
                 {r.comment && <p style={{ fontSize: "11.5px", color: "#F2F2E8", margin: "4px 0 0", fontStyle: "italic" }}>"{r.comment}"</p>}
-                <p style={{ fontSize: "10px", color: "#8792A6", margin: "10px 0 0" }}>Signalé par : {r.reported_by || "(anonymisé)"}</p>
+                {!isReview && <p style={{ fontSize: "10px", color: "#8792A6", margin: "10px 0 0" }}>Signalé par : {r.reported_by || "(anonymisé)"}</p>}
 
                 <button
                   onClick={() => setExpandedId(expanded ? null : r.id)}
@@ -486,9 +515,11 @@ export function ReportsScreen({ myUserId }) {
                   </div>
                 ) : tab === "pending" ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                    {isPrivateEvent && privateHideable && (
+                    {isPrivateEvent && (privateHideable || privateKeepable) && (
                       <>
-                        <label htmlFor={`hide-reason-${r.id}`} style={{ fontSize: "11px", color: "#8792A6" }}>Raison du masquage (facultative, vue par l'organisateur)</label>
+                        <label htmlFor={`hide-reason-${r.id}`} style={{ fontSize: "11px", color: "#8792A6" }}>
+                          {privateKeepable ? "Nouvelle raison (facultative, vue par l'organisateur ; sinon l'ancienne est gardée)" : "Raison du masquage (facultative, vue par l'organisateur)"}
+                        </label>
                         <input
                           id={`hide-reason-${r.id}`}
                           data-hide-reason={r.id}
@@ -535,6 +566,15 @@ export function ReportsScreen({ myUserId }) {
                             Masquer
                           </button>
                         )}
+                        {privateKeepable && (
+                          <button
+                            onClick={() => handleKeepPrivateEventHidden(r)}
+                            disabled={busyId === r.id}
+                            style={{ flex: 1, background: "#800020", border: "none", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#fff", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                          >
+                            Garder masqué
+                          </button>
+                        )}
                         {privateHidden && (
                           <button
                             onClick={() => handleRestorePrivateEvent(r)}
@@ -565,20 +605,25 @@ export function ReportsScreen({ myUserId }) {
                         Archiver
                       </button>
                     )}
-                    <button
-                      onClick={() => handleResolve(r.id)}
-                      disabled={busyId === r.id}
-                      style={{ flex: 1, background: "#39FF66", border: "none", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#0D1B2A", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
-                    >
-                      Traité
-                    </button>
-                    <button
-                      onClick={() => handleDismiss(r.id)}
-                      disabled={busyId === r.id}
-                      style={{ flex: 1, background: "none", border: "2px solid #28405C", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#F2F2E8", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
-                    >
-                      Ignorer
-                    </button>
+                    {/* Une modification de l'organisateur se règle par « Rétablir » ou « Garder masqué » : il n'y a ni « Traité » ni « Ignorer » (l'organisateur attend une réponse). */}
+                    {!privateKeepable && (
+                      <>
+                        <button
+                          onClick={() => handleResolve(r.id)}
+                          disabled={busyId === r.id}
+                          style={{ flex: 1, background: "#39FF66", border: "none", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#0D1B2A", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                        >
+                          Traité
+                        </button>
+                        <button
+                          onClick={() => handleDismiss(r.id)}
+                          disabled={busyId === r.id}
+                          style={{ flex: 1, background: "none", border: "2px solid #28405C", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#F2F2E8", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                        >
+                          Ignorer
+                        </button>
+                      </>
+                    )}
                   </div>
                   </div>
                 ) : (
