@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { loadAuditLog } from "../data/sharedDirectories.js";
+import { loadAuditLog, loadPrivateEventPurgeLog } from "../data/sharedDirectories.js";
 import { PageTitle } from "./PageTitle.jsx";
 
 const ACTION_LABELS = {
@@ -82,6 +82,83 @@ function CollapsibleGroup({ label, count, defaultOpen, titleStyle, children }) {
   );
 }
 
+// Le journal de la purge nocturne des événements privés (script SQL 38) : une ligne par nuit (03 h 17 en hiver, heure de Bruxelles), gardée 90 jours.
+// Les photos restent à « — » tant que la fonction Edge « purge-private-event-images » n'a pas répondu pour cette nuit.
+// Le bloc n'apparaît pas pour un compte qui n'est pas de la modération (la base refuse la lecture).
+function PurgeLogBlock() {
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadPrivateEventPurgeLog(14).then((r) => alive && setResult(r));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!result || result.forbidden) return null;
+  const rows = result.rows || [];
+  const cell = { padding: "7px 14px 7px 0", fontSize: "13px", whiteSpace: "nowrap" };
+  const num = (n) => <span style={{ color: n === 0 ? "#8792A6" : "#F2F2E8" }}>{n}</span>;
+
+  return (
+    <div style={{ marginBottom: "20px" }}>
+      <CollapsibleGroup
+        label="Purge nocturne des événements privés"
+        count={rows.length}
+        defaultOpen={false}
+        titleStyle={{ fontSize: "14px", fontWeight: 800, color: "#F2F2E8", borderBottom: "2px solid #28405C", paddingBottom: "10px" }}
+      >
+        <div style={{ padding: "10px 0 4px" }}>
+          {result.missing ? (
+            <p style={{ margin: 0, fontSize: "12.5px", color: "#8792A6" }}>Le journal n'est pas encore installé (script SQL 38).</p>
+          ) : result.failed ? (
+            <p style={{ margin: 0, fontSize: "12.5px", color: "#8792A6" }}>Lecture du journal impossible pour le moment.</p>
+          ) : rows.length === 0 ? (
+            <p style={{ margin: 0, fontSize: "12.5px", color: "#8792A6" }}>Aucune purge notée pour l'instant : la première ligne arrive après la prochaine nuit.</p>
+          ) : (
+            <>
+              <p style={{ margin: "0 0 8px", fontSize: "12.5px", color: "#8792A6" }}>Une ligne par nuit, gardée 90 jours. Un tiret : la fonction des photos n'a pas répondu.</p>
+              <table data-purge-log style={{ borderCollapse: "collapse" }}>
+                <thead>
+                  <tr style={{ textAlign: "left", fontSize: "11px", color: "#8792A6", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    <th style={{ ...cell, fontSize: "11px", fontWeight: 600 }}>Nuit</th>
+                    <th style={{ ...cell, fontSize: "11px", fontWeight: 600 }}>Événements</th>
+                    <th style={{ ...cell, fontSize: "11px", fontWeight: 600 }}>Notifications</th>
+                    <th style={{ ...cell, fontSize: "11px", fontWeight: 600 }}>Photos</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const d = new Date(r.runAt);
+                    return (
+                      <tr key={r.id} data-purge-row style={{ borderTop: "1px solid #28405C" }}>
+                        <td style={{ ...cell, color: "#F2F2E8" }}>
+                          {d.toLocaleDateString("fr-BE", { weekday: "short", day: "2-digit", month: "short" })} <span style={{ color: "#8792A6" }}>{d.toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</span>
+                        </td>
+                        <td style={cell}>{num(r.eventsDeleted)}</td>
+                        <td style={cell}>{num(r.notificationsDeleted)}</td>
+                        <td style={cell}>
+                          {r.filesDeleted === null || r.filesDeleted === undefined ? (
+                            <span style={{ color: "#8792A6" }} title="La fonction qui efface les photos n'a pas répondu pour cette nuit">—</span>
+                          ) : (
+                            num(r.filesDeleted)
+                          )}
+                          {r.filesFailed > 0 && <span style={{ color: "#FF3B4E", marginLeft: "8px" }}>{r.filesFailed} en échec</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      </CollapsibleGroup>
+    </div>
+  );
+}
+
 export function AuditLogScreen() {
   const [entries, setEntries] = useState(null);
   const [actionFilter, setActionFilter] = useState(null);
@@ -119,6 +196,8 @@ export function AuditLogScreen() {
     <div>
       <PageTitle>Audit</PageTitle>
       <p style={{ fontSize: "12.5px", color: "#8792A6", marginBottom: "20px" }}>Historique des actions sensibles sur la plateforme.</p>
+
+      <PurgeLogBlock />
 
       <div style={{ display: "flex", gap: "8px", marginBottom: "20px", flexWrap: "wrap" }}>
         {ACTION_FILTERS.map((f) => (
