@@ -1029,9 +1029,15 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
                   fontWeight: 700,
                   fontSize: "12.5px",
                   cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "7px",
                 }}
               >
-                {cat} <span style={{ fontWeight: 600, color: active ? "#0D1B2A" : "#8792A6" }}>{count}</span>
+                <span>{cat}</span>
+                {/* Petite barre entre le nom et le nombre de produits : sur l'onglet ouvert, le texte et le nombre ont la même couleur. */}
+                <span aria-hidden="true" data-pill-sep style={{ width: "2px", height: "12px", borderRadius: "1px", flexShrink: 0, background: active ? "rgba(13, 27, 42, 0.35)" : "#28405C" }} />
+                <span style={{ fontWeight: 600, color: active ? "#0D1B2A" : "#8792A6" }}>{count}</span>
               </button>
             );
           })}
