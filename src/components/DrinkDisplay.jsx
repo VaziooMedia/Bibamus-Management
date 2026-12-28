@@ -173,9 +173,10 @@ export function ProductDetailLine({ drink, trailing }) {
   );
 }
 
-// Un produit « comme dans l'app » (Mes Produits, DrinkChecks) : le nom en gras, puis UNE ligne de détails séparés par des points vert fluo —
-// sous-catégorie · pays (drapeau) · degré (« 6.5% ABV ») · Bio · Sans gluten —, puis le producteur sur une seconde ligne. Le degré n'est pas affiché pour les
-// produits sans alcool par définition (Softs & Eaux, Boissons chaudes sauf Hot Mix, Snacks), sauf s'il est supérieur à 0.
+// Un produit « comme dans l'app » (carte d'un lieu) : le nom en gras, puis UNE ligne de détails séparés par des points vert fluo —
+// sous-catégorie · degré (« 6.5% ABV ») · pays (drapeau) · palier d'alcool (0.0%, Alcohol free, Alcohol low) · Sans gluten · Bio —, puis le producteur sur une
+// troisième ligne. Le degré et le palier ne sont pas affichés pour les produits sans alcool par définition (Softs & Eaux, Boissons chaudes sauf Hot Mix, Snacks),
+// sauf un degré supérieur à 0.
 // subtypeLabel : le nom de la sous-catégorie (déjà traduit), ou rien.
 // producerLabel : le producteur à afficher (noms des producteurs liés) ; s'il n'est pas donné, le texte « brewery » du produit.
 export function ProductAppLines({ drink, subtypeLabel, producerLabel }) {
@@ -186,12 +187,29 @@ export function ProductAppLines({ drink, subtypeLabel, producerLabel }) {
   const gf = specifics.find((it) => it.key === "gf");
   const alcoholFreeByDefinition = NON_ALCOHOLIC_DRINK_TYPES.includes(drink.type) && drink.beverageSubtype !== "hot_mix";
   const showAbv = drink.abv != null && !(alcoholFreeByDefinition && !(drink.abv > 0));
+  // Palier d'alcool, comme dans l'app (getAlcoholTierBadge) : 0 → « 0.0% », jusqu'à 0,5 → « Alcohol free », jusqu'à 3,0 → « Alcohol low », au-delà rien.
+  const abvNumber = typeof drink.abv === "string" ? parseFloat(drink.abv) : drink.abv;
+  const tier =
+    alcoholFreeByDefinition || typeof abvNumber !== "number" || !(abvNumber >= 0)
+      ? null
+      : abvNumber === 0
+      ? { label: "0.0%", title: "0,0 % d'alcool" }
+      : abvNumber <= 0.5
+      ? { label: "Alcohol free", title: "Alcohol free (0,1 à 0,5 % ABV)" }
+      : abvNumber <= 3.0
+      ? { label: "Alcohol low", title: "Alcohol low (0,6 à 3,0 % ABV)" }
+      : null;
   const parts = [
     subtypeLabel ? <span key="sub">{subtypeLabel}</span> : null,
-    country ? renderBadgeItem(country, drink, null, size) : null,
     showAbv ? <span key="abv">{Number(drink.abv).toFixed(1)}% ABV</span> : null,
-    bio ? renderBadgeItem(bio, drink, null, size) : null,
+    country ? renderBadgeItem(country, drink, null, size) : null,
+    tier ? (
+      <span key="tier" title={tier.title} style={badgeBaseStyle(size)}>
+        {tier.label}
+      </span>
+    ) : null,
     gf ? renderBadgeItem(gf, drink, null, size) : null,
+    bio ? renderBadgeItem(bio, drink, null, size) : null,
   ].filter(Boolean);
   const dot = (k) => <span key={k} style={{ width: "4px", height: "4px", borderRadius: "50%", background: COLORS.amber, display: "inline-block", flexShrink: 0 }} />;
   return (
