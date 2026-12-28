@@ -135,6 +135,10 @@ function LazySelect({ value, currentLabel, blankLabel, hideBlank = false, render
   );
 }
 
+// Boutons d'action de la colonne « Carte du lieu » (copier une carte, PDF de la carte).
+const actionBtn = { display: "inline-flex", alignItems: "center", background: "#16273D", border: "2px solid #28405C", borderRadius: "8px", padding: "6px 12px", fontSize: "12px", fontWeight: 600, color: "#F2F2E8", cursor: "pointer", whiteSpace: "nowrap", textDecoration: "none", lineHeight: 1.3 };
+const pdfIconBtn = (color) => ({ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "28px", height: "28px", background: "none", border: "none", padding: 0, cursor: "pointer", color });
+
 const clLabel = (cl) => `${String(cl).replace(".", ",")} cl`;
 
 // Rond de profil du produit, comme dans l'app (EntityAvatar) : la photo de la fiche, sinon son emoji, sinon la petite bouteille verte sur fond gris-bleu.
@@ -834,7 +838,36 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   const carteColumn = (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0, flex: 1 }}>
       <div style={{ padding: "0 0 10px 0" }}>
-        <ColumnTitle count={currentEntries.length}>{isCleanup ? "Produits sans catégorie" : "Carte du lieu"}</ColumnTitle>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px 12px" }}>
+          <ColumnTitle count={currentEntries.length}>{isCleanup ? "Produits sans catégorie" : "Carte du lieu"}</ColumnTitle>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: "8px" }}>
+            <button onClick={() => setCopyOpen(true)} style={actionBtn}>
+              Copier la carte d'un autre lieu
+            </button>
+            {uploadingPdf ? (
+              <span style={{ ...actionBtn, color: "#8792A6", cursor: "default" }}>Envoi du PDF...</span>
+            ) : pdfUrl ? (
+              <>
+                <a href={pdfUrl} target="_blank" rel="noreferrer" style={actionBtn}>
+                  Voir le PDF
+                </a>
+                <label title={`Remplacer le PDF (PDF uniquement, ${MENU_PDF_MAX_MB} Mo maximum)`} aria-label="Remplacer le PDF de la carte" style={pdfIconBtn("#8792A6")}>
+                  <NavIcon name="pencil" size={16} color="#8792A6" />
+                  <input type="file" accept="application/pdf" onChange={handlePdfPicked} style={{ display: "none" }} />
+                </label>
+                <button onClick={removePdf} title="Retirer le PDF de la carte" aria-label="Retirer le PDF de la carte" style={pdfIconBtn("#FF3B4E")}>
+                  <NavIcon name="x" size={16} color="#FF3B4E" />
+                </button>
+              </>
+            ) : (
+              <label title={`PDF uniquement, ${MENU_PDF_MAX_MB} Mo maximum`} style={actionBtn}>
+                Ajouter un PDF
+                <input type="file" accept="application/pdf" onChange={handlePdfPicked} style={{ display: "none" }} />
+              </label>
+            )}
+          </div>
+        </div>
+        {pdfError && <p style={{ fontSize: "12px", color: "#FF3B4E", margin: "6px 0 0 0", textAlign: "right" }}>{pdfError}</p>}
         {isCleanup && (
           <p style={{ fontSize: "12.5px", color: "#8792A6", margin: "8px 0 0 0", lineHeight: 1.5 }}>
             Ces produits ne sont rangés dans aucune catégorie : leur fiche a été supprimée, ou elle n'a pas de catégorie reconnue. Les retirer les enlève de la carte du lieu.
@@ -909,34 +942,6 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
           </h2>
           <div style={{ display: "flex", alignItems: "center", gap: "16px", flexShrink: 0 }}>
             <SaveStatus status={status} error={saveError} onRetry={runSave} />
-            {/* PDF de la carte : en haut à droite, avec « Copier la carte d'un autre lieu ». */}
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: "6px 12px", fontSize: "12px" }}>
-              {pdfError && <span style={{ color: "#FF3B4E" }}>{pdfError}</span>}
-              {uploadingPdf ? (
-                <span style={{ color: "#8792A6" }}>Envoi du PDF...</span>
-              ) : pdfUrl ? (
-                <>
-                  <a href={pdfUrl} target="_blank" rel="noreferrer" style={{ color: "#39FF66", fontWeight: 700 }}>
-                    PDF de la carte
-                  </a>
-                  <label title={`PDF uniquement, ${MENU_PDF_MAX_MB} Mo maximum`} style={{ color: "#8792A6", cursor: "pointer" }}>
-                    Remplacer
-                    <input type="file" accept="application/pdf" onChange={handlePdfPicked} style={{ display: "none" }} />
-                  </label>
-                  <button onClick={removePdf} title="Retirer le PDF de la carte" aria-label="Retirer le PDF de la carte" style={{ background: "none", border: "none", color: "#FF3B4E", fontSize: "15px", cursor: "pointer", padding: "0 2px", lineHeight: 1 }}>
-                    ×
-                  </button>
-                </>
-              ) : (
-                <label title={`PDF uniquement, ${MENU_PDF_MAX_MB} Mo maximum`} style={{ color: "#39FF66", fontWeight: 700, cursor: "pointer" }}>
-                  Ajouter le PDF de la carte
-                  <input type="file" accept="application/pdf" onChange={handlePdfPicked} style={{ display: "none" }} />
-                </label>
-              )}
-            </div>
-            <button onClick={() => setCopyOpen(true)} style={{ background: "none", border: "none", color: "#39FF66", fontSize: "12px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
-              Copier la carte d'un autre lieu
-            </button>
             <button onClick={handleClose} aria-label="Fermer" style={{ background: "none", border: "none", color: "#8792A6", fontSize: "20px", cursor: "pointer", padding: 0 }}>
               ✕
             </button>
