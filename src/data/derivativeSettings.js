@@ -1,7 +1,7 @@
 import { applyOrder, normalizeItemName, itemCodeFromName, MAX_ITEM_NAME_LENGTH, parseItemEnergy } from "./customLists.js";
 
 // ---------- Dérivés PAR SOUS-CATÉGORIE (décidé le 2026-11-27) ----------
-// Chaque sous-catégorie de produits (Whisky, Vodka, Bière…) a SA liste de dérivés, réglée dans « DataBase > Paramétrages » (pas sur la fiche produit).
+// Chaque sous-catégorie de produits (Whisky, Vodka, Bière…) a SA liste de dérivés, réglée dans « DataBase > Produits > Paramétrages » (pas sur la fiche produit).
 // Un dérivé a deux valeurs obligatoires : son énergie seul (kcal/100ml) et sa part dans le verre (en %, le reste du verre étant le produit) ; le volume du
 // verre (cl ; grammes pour les snacks) est FACULTATIF (décidé le 2026-12-01) : rempli, il remplace le volume du produit quand le dérivé est choisi (utile pour un
 // spiritueux : 4 cl de vodka + Red Bull = un verre de 20 cl) ; vide, le verre garde le volume choisi par la personne (bières, thés, vins, snacks). L'énergie du verre ne

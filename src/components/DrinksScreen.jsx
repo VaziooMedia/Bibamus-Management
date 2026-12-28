@@ -6,7 +6,7 @@ import { DrinkDetailPanel, DRINK_TYPES, BEER_CIDER_SUBTYPES, WINE_SUBTYPES, SPIR
 import { DetailedStatsCounterBar, applyStatFilter, COUNTRY_BLOCKS, CONTINENT_BLOCKS, COUNTRY_TO_CONTINENT } from "./DetailedStatsCounterBar.jsx";
 import { STATUSES } from "./StatusSelector.jsx";
 import { ProductCategoryBar } from "./ProductCategoryBar.jsx";
-import { PageTitle } from "./PageTitle.jsx";
+import { DerivativeSettingsScreen } from "./DerivativeSettingsScreen.jsx";
 import { COUNTRIES } from "../constants.js";
 import { BEER_CIDER_COMMERCIAL_STATUSES } from "../data/beerCiderStyles.js";
 import { CertificationIcon } from "./CertificationIcon.jsx";
@@ -65,7 +65,26 @@ function filterKeyToParams(filterKey) {
   return {};
 }
 
+// Titre cliquable de la page : « Produits » ou « Paramétrages » (le titre ouvert a la petite barre verte, l'autre est grisé).
+function ViewTab({ active, onClick, children }) {
+  return (
+    <button
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      style={{ background: "none", border: "none", padding: 0, cursor: active ? "default" : "pointer", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "26px", color: active ? "#F2F2E8" : "#8792A6", display: "flex", alignItems: "center", gap: "10px" }}
+    >
+      {/* La barre garde sa place (transparente) sur l'onglet fermé : les titres ne bougent pas d'un onglet à l'autre. */}
+      <span style={{ width: "4px", height: "22px", background: active ? "#39FF66" : "transparent", borderRadius: "2px", display: "inline-block", flexShrink: 0 }} />
+      {children}
+    </button>
+  );
+}
+
 export function DrinksScreen({ initialDrinkId, onInitialDrinkOpened, myUserId } = {}) {
+  // Deux vues dans la même page : la liste des produits et leurs « Paramétrages » (dérivés par sous-catégorie). La vue Paramétrages n'est montée qu'à sa première ouverture, puis gardée (brouillons conservés en passant d'un onglet à l'autre).
+  const [view, setView] = useState("list");
+  const [settingsOpened, setSettingsOpened] = useState(false);
   const [selected, setSelected] = useState(null);
   const [creating, setCreating] = useState(false);
   const [selectedType, setSelectedType] = useState(null);
@@ -79,6 +98,7 @@ export function DrinksScreen({ initialDrinkId, onInitialDrinkOpened, myUserId } 
   // produits sont paginés côté serveur (jamais tous chargés en même temps).
   useEffect(() => {
     if (!initialDrinkId) return;
+    setView("list");
     loadDrinkById(initialDrinkId).then((d) => {
       if (d) {
         setSelected(d);
@@ -127,48 +147,69 @@ export function DrinksScreen({ initialDrinkId, onInitialDrinkOpened, myUserId } 
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-        <PageTitle>Produits</PageTitle>
-        <button onClick={triggerRefresh} title="Rafraîchir" aria-label="Rafraîchir" style={{ background: "none", border: "2px solid #28405C", borderRadius: "8px", padding: "8px 14px", color: "#F2F2E8", cursor: "pointer", fontSize: "26px", lineHeight: 1, display: "flex", alignItems: "center" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", minHeight: "46px" }}>
+        <div role="tablist" style={{ display: "flex", alignItems: "center", gap: "28px" }}>
+          <ViewTab active={view === "list"} onClick={() => setView("list")}>
+            Produits
+          </ViewTab>
+          <ViewTab
+            active={view === "settings"}
+            onClick={() => {
+              setSettingsOpened(true);
+              setView("settings");
+            }}
+          >
+            Paramétrages
+          </ViewTab>
+        </div>
+        {view === "list" && <button onClick={triggerRefresh} title="Rafraîchir" aria-label="Rafraîchir" style={{ background: "none", border: "2px solid #28405C", borderRadius: "8px", padding: "8px 14px", color: "#F2F2E8", cursor: "pointer", fontSize: "26px", lineHeight: 1, display: "flex", alignItems: "center" }}>
           ⟳
-        </button>
+        </button>}
       </div>
 
-      {statCounts ? (
-        <DetailedStatsCounterBar counts={statCounts} activeFilter={activeFilter} onFilterChange={setActiveFilter} />
-      ) : (
-        <p style={{ color: "#8792A6" }}>Chargement des statistiques...</p>
-      )}
-      <ProductCategoryBar counts={categoryCounts} selectedType={selectedType} onSelect={setSelectedType} />
+      {/* Vue « Produits » : cachée (et non démontée) quand on est sur « Paramétrages », pour garder la recherche, la page et les filtres. */}
+      <div style={{ display: view === "list" ? "block" : "none" }}>
+        {statCounts ? (
+          <DetailedStatsCounterBar counts={statCounts} activeFilter={activeFilter} onFilterChange={setActiveFilter} />
+        ) : (
+          <p style={{ color: "#8792A6" }}>Chargement des statistiques...</p>
+        )}
+        <ProductCategoryBar counts={categoryCounts} selectedType={selectedType} onSelect={setSelectedType} />
 
-      <ServerDataTable
-        allColumns={allColumns}
-        forcedKeys={["name", "status"]}
-        defaultVisibleKeys={["name", "type", "brandName", "producerName", "status", "visible", "certificationLevel"]}
-        storageKey="produits"
-        fetchPage={fetchPage}
-        onRowClick={setSelected}
-        onAdd={() => setCreating(true)}
-        addLabel="Nouveau produit"
-        searchPlaceholder="Rechercher Produits"
-        refreshKey={refreshKey}
-        filterKey={`${selectedType}-${activeFilter}`}
-      />
-
-      {(selected || creating) && (
-        <DrinkDetailPanel
-          drink={selected}
-          myUserId={myUserId}
-          onClose={() => {
-            setSelected(null);
-            setCreating(false);
-          }}
-          onSaved={() => {
-            setSelected(null);
-            setCreating(false);
-            triggerRefresh();
-          }}
+        <ServerDataTable
+          allColumns={allColumns}
+          forcedKeys={["name", "status"]}
+          defaultVisibleKeys={["name", "type", "brandName", "producerName", "status", "visible", "certificationLevel"]}
+          storageKey="produits"
+          fetchPage={fetchPage}
+          onRowClick={setSelected}
+          onAdd={() => setCreating(true)}
+          addLabel="Nouveau produit"
+          searchPlaceholder="Rechercher Produits"
+          refreshKey={refreshKey}
+          filterKey={`${selectedType}-${activeFilter}`}
         />
+
+        {(selected || creating) && (
+          <DrinkDetailPanel
+            drink={selected}
+            myUserId={myUserId}
+            onClose={() => {
+              setSelected(null);
+              setCreating(false);
+            }}
+            onSaved={() => {
+              setSelected(null);
+              setCreating(false);
+              triggerRefresh();
+            }}
+          />
+        )}
+      </div>
+      {settingsOpened && (
+        <div style={{ display: view === "settings" ? "block" : "none" }}>
+          <DerivativeSettingsScreen embedded />
+        </div>
       )}
     </div>
   );
