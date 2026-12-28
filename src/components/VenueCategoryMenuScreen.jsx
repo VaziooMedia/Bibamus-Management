@@ -7,9 +7,10 @@
 // enregistrées automatiquement (pas de bouton « Enregistrer »).
 // ============================================================
 import React, { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
-import { MENU_CATEGORIES, DRINK_VOLUMES_CL, SERVING_MODE_LABELS, BEER_TYPES } from "../constants.js";
+import { COLORS, MENU_CATEGORIES, DRINK_VOLUMES_CL, SERVING_MODE_LABELS, BEER_TYPES } from "../constants.js";
 import { updatePublicVenue } from "../data/sharedDirectories.js";
 import { ProductAppLines } from "./DrinkDisplay.jsx";
+import { NavIcon } from "./icons.jsx";
 import { BEER_CIDER_SUBTYPES, WINE_SUBTYPES, SPIRIT_SUBTYPES, SOFT_SUBTYPES, HOT_SUBTYPES, COCKTAIL_SUBTYPES, SNACK_SUBTYPES } from "./DrinkDetailPanel.jsx";
 import { resolveMenuItem, nextId, normalizeForSearch } from "../utils.js";
 import { VenueMenuCopyDialog } from "./VenueMenuCopyDialog.jsx";
@@ -136,6 +137,27 @@ function LazySelect({ value, currentLabel, blankLabel, hideBlank = false, render
 
 const clLabel = (cl) => `${String(cl).replace(".", ",")} cl`;
 
+// Rond de profil du produit, comme dans l'app (EntityAvatar) : la photo de la fiche, sinon son emoji, sinon la petite bouteille verte sur fond gris-bleu.
+// Si la photo ne se charge pas, on retombe sur la bouteille. Chargement différé (liste de plusieurs centaines de lignes).
+const ROUND_PX = 40;
+const ProductRound = memo(function ProductRound({ photoUrl, emoji }) {
+  const [failed, setFailed] = useState(false);
+  const showPhoto = !!photoUrl && !failed;
+  return (
+    <span
+      style={{ width: `${ROUND_PX}px`, height: `${ROUND_PX}px`, borderRadius: "50%", background: COLORS.paperAlt, border: `2px solid ${COLORS.paperAlt}`, boxSizing: "border-box", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "17px" }}
+    >
+      {showPhoto ? (
+        <img src={photoUrl} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+      ) : emoji ? (
+        emoji
+      ) : (
+        <NavIcon name="bottle" size={23} color={COLORS.amber} />
+      )}
+    </span>
+  );
+});
+
 // Ligne d'un produit de la carte : volumes (cl + prix) toujours visibles sur la ligne, pas de dépliage.
 const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove, adaptSet, flash, H }) {
   const resolved = useMemo(() => resolveMenuItem(raw, master ? [master] : EMPTY_ARRAY), [raw, master]);
@@ -176,8 +198,11 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
       style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px", transition: "border-color 0.6s", cursor: canMove && !(isFirst && isLast) ? "grab" : undefined }}
     >
       <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} />
+        <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
+          <ProductRound photoUrl={master?.mainPhotoUrl} emoji={master?.avatarEmoji} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} />
+          </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0px", flexShrink: 0 }}>
           {canMove && (
@@ -283,8 +308,11 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
 const DirectoryRow = memo(function DirectoryRow({ d, count, active, onAdd }) {
   return (
     <div data-dir={d.id} style={{ display: "flex", alignItems: "center", gap: "8px", background: "#16273D", border: `2px solid ${active ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px" }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <ProductAppLines drink={d} subtypeLabel={SUBTYPE_FR[d.beverageSubtype]} />
+      <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
+        <ProductRound photoUrl={d.mainPhotoUrl} emoji={d.avatarEmoji} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <ProductAppLines drink={d} subtypeLabel={SUBTYPE_FR[d.beverageSubtype]} />
+        </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
         {count > 0 && (
