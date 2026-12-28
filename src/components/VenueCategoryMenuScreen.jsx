@@ -214,6 +214,7 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
   const shownDrink = useMemo(() => ({ ...resolved, beverageSubtype: master?.beverageSubtype }), [resolved, master]);
   const volumes = normalizeVolumes(raw);
   // Type de service tel qu'on l'écrit : le choix fait, sinon un trait « - » pour une bière (obligatoire à renseigner), rien pour les autres catégories.
+  const defaultVolumeId = (volumes.find((v) => v.isDefault) || volumes[0])?.id;
   const serviceLabel = raw.servingMode && SERVING_MODE_LABELS[raw.servingMode] ? SERVING_MODE_LABELS[raw.servingMode] : isBeer ? "-" : "";
 
   if (isGhostEntry(raw, resolved)) {
@@ -263,17 +264,20 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
                 {serviceLabel}
               </span>
             )}
-            {/* Trois colonnes : volumes, fine barre verticale, prix (le « € » en plus petit). */}
-            <div style={{ display: "grid", gridTemplateColumns: "auto 1px auto", columnGap: "8px", rowGap: "2px" }}>
-              <span data-fold-bar aria-hidden="true" style={{ gridColumn: 2, gridRow: `1 / span ${Math.max(1, volumes.length)}`, background: "#28405C" }} />
+            {/* Quatre colonnes : petit point vert du volume par défaut (seulement s'il y a plusieurs volumes), volumes, fine barre verticale, prix (le « € » en plus petit). */}
+            <div style={{ display: "grid", gridTemplateColumns: "auto auto 17px auto", columnGap: 0, rowGap: "2px" }}>
+              <span data-fold-bar aria-hidden="true" style={{ gridColumn: 3, gridRow: `1 / span ${Math.max(1, volumes.length)}`, justifySelf: "center", width: "1px", background: "#28405C" }} />
               {volumes.map((v, i) => {
                 const adapt = adaptSet.has(v.id);
+                // Même règle que le choix du volume par défaut : le marqué, sinon le premier ; le point n'apparaît que s'il y a plusieurs volumes.
+                const isDef = volumes.length > 1 && v.id === defaultVolumeId;
                 return (
                   <React.Fragment key={v.id}>
-                    <span data-fold-vol style={{ gridColumn: 1, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#8792A6", textAlign: "left" }}>
+                    {isDef && <span data-fold-dot title="Volume par défaut" style={{ gridColumn: 1, gridRow: i + 1, alignSelf: "center", width: "6px", height: "6px", marginRight: "5px", borderRadius: "50%", background: "#39FF66" }} />}
+                    <span data-fold-vol style={{ gridColumn: 2, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#8792A6", textAlign: "left" }}>
                       {v.cl == null ? "—" : clLabel(v.cl)}
                     </span>
-                    <span data-fold-price style={{ gridColumn: 3, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#F2F2E8", textAlign: "right" }}>
+                    <span data-fold-price style={{ gridColumn: 4, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#F2F2E8", textAlign: "right" }}>
                       {fmtPrice(v.price) || "—"} <span data-fold-euro style={{ fontSize: "9px" }}>€</span>
                     </span>
                   </React.Fragment>
