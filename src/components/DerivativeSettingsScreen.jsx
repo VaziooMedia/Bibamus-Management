@@ -20,7 +20,7 @@ import {
 } from "../data/derivativeSettings.js";
 import { moveInOrder, normalizeItemName } from "../data/customLists.js";
 
-// DataBase > Paramétrages : les dérivés de chaque sous-catégorie de produits (Whisky Coca, Mazout…). Une liste par sous-catégorie, avec pour chaque dérivé son
+// DataBase > Produits > Paramétrages (onglet de la page Produits) : les dérivés de chaque sous-catégorie de produits (Whisky Coca, Mazout…). Une liste par sous-catégorie, avec pour chaque dérivé son
 // énergie seul (kcal/100ml, ou kcal/100g pour un snack), sa part dans le verre (en %, le reste du verre est le produit) et, facultatif, le volume du verre. L'énergie et la part sont obligatoires.
 // La fiche d'un produit ne fait que cocher les dérivés de SA sous-catégorie (et, rarement, adapter les valeurs pour ce produit).
 // Les catégories et sous-catégories pas encore passées à ce système (voir SUBTYPE_DERIVATIVE_SUBTYPES) sont affichées grisées.
@@ -69,7 +69,7 @@ const actionButton = (kind, disabled) => ({
   opacity: disabled ? 0.45 : 1,
 });
 
-export function DerivativeSettingsScreen() {
+export function DerivativeSettingsScreen({ embedded = false } = {}) {
   const [type, setType] = useState("spiritueux");
   const [subtype, setSubtype] = useState(SPIRIT_SUBTYPES[0].code);
   const category = CATEGORIES.find((c) => c.type === type);
@@ -220,7 +220,7 @@ export function DerivativeSettingsScreen() {
 
   return (
     <div>
-      <PageTitle>Paramétrages</PageTitle>
+      {!embedded && <PageTitle>Paramétrages</PageTitle>}
       <p style={{ fontSize: "13px", color: MUTED, margin: "10px 0 18px", maxWidth: "760px", lineHeight: 1.5 }}>
         Dérivés des produits : une liste par sous-catégorie.
         <br />

@@ -473,7 +473,7 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
   // Info-bulle des onglets et champs grisés « pas encore disponible », selon la catégorie.
   const comingSoonTitle = isHot ? HOT_COMING_SOON_TITLE : isCocktail ? COCKTAIL_COMING_SOON_TITLE : isSnack ? SNACK_COMING_SOON_TITLE : SOFT_COMING_SOON_TITLE;
   const isBeer = form.beverageSubtype === "biere";
-  // Dérivés du produit : ceux de la SOUS-CATÉGORIE du produit, réglés dans DataBase > Paramétrages ; la fiche ne fait que les cocher. Bières, cidres et poirés,
+  // Dérivés du produit : ceux de la SOUS-CATÉGORIE du produit, réglés dans DataBase > Produits > Paramétrages ; la fiche ne fait que les cocher. Bières, cidres et poirés,
   // spiritueux, thés et infusions, vins, snacks chauds (voir SUBTYPE_DERIVATIVE_SUBTYPES) ; pas encore les autres catégories.
   const hasDerivatives = usesSubtypeDerivatives(form.type, form.beverageSubtype);
   // Les codes de la liste de la sous-catégorie, une fois lue par le tableau (null avant), pour compter les dérivés vraiment activés.

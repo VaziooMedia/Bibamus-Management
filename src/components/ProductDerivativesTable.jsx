@@ -3,7 +3,7 @@ import { loadSubtypeDerivatives, describeDerivativeError } from "../data/derivat
 import { derivativeUnit, derivativeEnergyUnit, servingWords, isDerivativeComplete, mixedKcalPer100ml, numberToText } from "../data/derivativeSettings.js";
 import { orderForProduct, moveSelectedInOrder } from "../data/customLists.js";
 
-// Fiche produit (spiritueux pour l'instant) : les dérivés de la SOUS-CATÉGORIE du produit, réglés dans DataBase > Paramétrages. Ici on coche ceux que ce
+// Fiche produit (spiritueux pour l'instant) : les dérivés de la SOUS-CATÉGORIE du produit, réglés dans DataBase > Produits > Paramétrages. Ici on coche ceux que ce
 // produit peut devenir et on les range dans l'ordre voulu pour lui. On ne crée ni ne renomme rien ici.
 // Pour chaque dérivé coché on voit l'énergie du verre (calculée au prorata avec l'énergie de CE produit) et le volume du verre par défaut. « Adapter » (cas
 // rare) permet de saisir, pour ce produit seulement, une autre énergie du verre et/ou un autre volume : ils remplacent les valeurs calculées.
@@ -92,7 +92,7 @@ export function ProductDerivativesTable({ type, subtype, productKcal, selected, 
         </div>
         {ordered.length === 0 && (
           <p style={{ fontSize: "12.5px", color: "#8792A6", fontStyle: "italic", margin: 0, padding: "10px 12px", borderTop: "1px solid #28405C" }}>
-            Aucun dérivé n'est défini pour cette sous-catégorie : ajoute-les dans DataBase, Paramétrages.
+            Aucun dérivé n'est défini pour cette sous-catégorie : ajoute-les dans Produits, Paramétrages.
           </p>
         )}
         {ordered.map((d, index) => {
@@ -173,7 +173,7 @@ export function ProductDerivativesTable({ type, subtype, productKcal, selected, 
         })}
       </div>
       <p style={{ fontSize: "11.5px", color: "#8792A6", margin: "8px 0 0", lineHeight: 1.5 }}>
-        Les dérivés et leurs valeurs se règlent dans DataBase, Paramétrages.
+        Les dérivés et leurs valeurs se règlent dans Produits, Paramétrages.
         <br />
         « Adapter » change l'énergie ou le volume {w.ofThe} pour ce produit seulement : à garder pour les cas rares.
       </p>
