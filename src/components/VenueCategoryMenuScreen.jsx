@@ -1106,8 +1106,10 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
         {isCleanup ? (
           <div style={{ flex: 1, minHeight: 0, display: "flex", maxWidth: "760px", width: "100%" }}>{carteColumn}</div>
         ) : wide ? (
-          <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.15fr)", gap: "20px" }}>
+          <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) 4px minmax(0, 1.15fr)", gap: "10px" }}>
             {baseColumn}
+            {/* Grosse barre de séparation entre la base produits et la carte du lieu, sur toute la hauteur des colonnes. */}
+            <div data-columns-bar aria-hidden="true" style={{ background: "#28405C", borderRadius: "2px" }} />
             {carteColumn}
           </div>
         ) : (
