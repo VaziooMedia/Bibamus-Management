@@ -764,7 +764,11 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   }, [hasMore, shown]);
 
   const switchCategory = (cat) => {
-    if (cat === category) return;
+    if (cat === category) {
+      // Toucher la pastille déjà ouverte ne doit pas retirer le curseur de la recherche.
+      if (cat !== "Non classé") searchRef.current?.focus();
+      return;
+    }
     setCategory(cat);
     setQuery("");
     resetList();
