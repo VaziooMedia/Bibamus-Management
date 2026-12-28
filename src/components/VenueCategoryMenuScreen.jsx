@@ -97,12 +97,12 @@ function PriceInput({ value, volumeId, toAdapt, onChange, onEnter }) {
   );
 }
 
-// Volume en texte libre (en cl) : on écrit « 33 », « 27,5 », « 150 », ou avec l'unité (« 33 cl », « 1,5 l » = 150 cl, « 330 ml » = 33 cl). Vide = pas de volume.
+// Volume en texte libre (en cl) : on écrit « 33 », « 27,5 », « 150 », ou avec l'unité (« 33 cl », « 33 cl. », « 1,5 l » = 150 cl, « 330 ml » = 33 cl). Vide = pas de volume.
 // Renvoie un nombre de cl (supérieur à 0), null pour un champ vide, ou undefined quand le texte n'est pas un volume lisible.
 const parseVolume = (txt) => {
   const t = String(txt).trim().toLowerCase().replace(/\s+/g, " ");
   if (t === "") return null;
-  const m = t.match(/^(\d+(?:[.,]\d+)?) ?(cl|l|ml)?$/);
+  const m = t.match(/^(\d+(?:[.,]\d+)?)(?: ?(cl|l|ml)\.?)?$/);
   if (!m) return undefined;
   const n = parseFloat(m[1].replace(",", "."));
   const cl = m[2] === "l" ? n * 100 : m[2] === "ml" ? n / 10 : n;
@@ -149,7 +149,7 @@ function VolumeInput({ value, volumeId, onChange, onEnter }) {
         }}
         style={{ width: "46px", padding: "5px 6px", border: "none", fontSize: "12.5px", textAlign: "right", fontFamily: "'Urbanist', sans-serif", background: "#16273D", color: "#F2F2E8" }}
       />
-      <span style={{ fontSize: "11.5px", color: "#8792A6", padding: "0 6px", display: "flex", alignItems: "center", background: "#0D1B2A" }}>cl</span>
+      <span style={{ fontSize: "11.5px", color: "#8792A6", padding: "0 6px", display: "flex", alignItems: "center", background: "#0D1B2A" }}>cl.</span>
     </div>
   );
 }
@@ -181,7 +181,7 @@ const actionBtn = { display: "inline-flex", alignItems: "center", background: "#
 const foldCircle = (size) => ({ width: `${size}px`, height: `${size}px`, flexShrink: 0, background: "#39FF66", color: "#0D1B2A", border: "none", borderRadius: "50%", fontSize: `${Math.round(size * 0.62)}px`, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, lineHeight: 1 });
 const pdfIconBtn = (color) => ({ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "28px", height: "28px", background: "none", border: "none", padding: 0, cursor: "pointer", color });
 
-const clLabel = (cl) => `${String(cl).replace(".", ",")} cl`;
+const clLabel = (cl) => `${String(cl).replace(".", ",")} cl.`;
 
 // Rond de profil du produit, comme dans l'app (EntityAvatar) : la photo de la fiche, sinon son emoji, sinon la petite bouteille verte sur fond gris-bleu.
 // Si la photo ne se charge pas, on retombe sur la bouteille. Chargement différé (liste de plusieurs centaines de lignes).
@@ -211,8 +211,8 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
   // Le produit tel qu'il s'affiche : la sous-catégorie vient de la fiche de la base produits.
   const shownDrink = useMemo(() => ({ ...resolved, beverageSubtype: master?.beverageSubtype }), [resolved, master]);
   const volumes = normalizeVolumes(raw);
-  // Type de service tel qu'on l'écrit : le choix fait, sinon « Service ? » pour une bière (obligatoire à renseigner), rien pour les autres catégories.
-  const serviceLabel = raw.servingMode && SERVING_MODE_LABELS[raw.servingMode] ? SERVING_MODE_LABELS[raw.servingMode] : isBeer ? "Service ?" : "";
+  // Type de service tel qu'on l'écrit : le choix fait, sinon un trait « - » pour une bière (obligatoire à renseigner), rien pour les autres catégories.
+  const serviceLabel = raw.servingMode && SERVING_MODE_LABELS[raw.servingMode] ? SERVING_MODE_LABELS[raw.servingMode] : isBeer ? "-" : "";
 
   if (isGhostEntry(raw, resolved)) {
     return (
@@ -253,22 +253,24 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
         {/* Bloc replié : le type de service puis les volumes et les prix en deux colonnes alignées (volumes à gauche, prix à droite) remplacent le menu de service et les
             champs. Un prix repris de la fiche et pas encore adapté garde la couleur de son cadre. */}
         {folded && (
-          <div data-fold-summary style={{ alignSelf: "center", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "3px", fontSize: "11.5px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+          <div data-fold-summary style={{ alignSelf: "center", flexShrink: 0, marginRight: "16px", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "3px", fontSize: "11.5px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
             {serviceLabel && (
               <span data-fold-service style={{ color: raw.servingMode ? "#F2F2E8" : "#8792A6", fontWeight: 600 }}>
                 {serviceLabel}
               </span>
             )}
-            <div style={{ display: "grid", gridTemplateColumns: "auto auto", columnGap: "14px", rowGap: "2px" }}>
-              {volumes.map((v) => {
+            {/* Trois colonnes : volumes, fine barre verticale, prix (le « € » en plus petit). */}
+            <div style={{ display: "grid", gridTemplateColumns: "auto 1px auto", columnGap: "8px", rowGap: "2px" }}>
+              <span data-fold-bar aria-hidden="true" style={{ gridColumn: 2, gridRow: `1 / span ${Math.max(1, volumes.length)}`, background: "#28405C" }} />
+              {volumes.map((v, i) => {
                 const adapt = adaptSet.has(v.id);
                 return (
                   <React.Fragment key={v.id}>
-                    <span data-fold-vol style={{ color: adapt ? PRICE_TO_ADAPT_COLOR : "#8792A6", textAlign: "left" }}>
+                    <span data-fold-vol style={{ gridColumn: 1, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#8792A6", textAlign: "left" }}>
                       {v.cl == null ? "—" : clLabel(v.cl)}
                     </span>
-                    <span data-fold-price style={{ color: adapt ? PRICE_TO_ADAPT_COLOR : "#F2F2E8", textAlign: "right" }}>
-                      {fmtPrice(v.price) ? `${fmtPrice(v.price)} €` : "— €"}
+                    <span data-fold-price style={{ gridColumn: 3, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#F2F2E8", textAlign: "right" }}>
+                      {fmtPrice(v.price) || "—"} <span data-fold-euro style={{ fontSize: "9px" }}>€</span>
                     </span>
                   </React.Fragment>
                 );
@@ -312,9 +314,9 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
       {folded ? null : isBeer ? (
         <div style={{ marginTop: "8px" }}>
           <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
-            {/* « Service ? » s'affiche tant qu'aucun service n'est choisi, mais n'est plus un choix de la liste. */}
+            {/* Un trait « - » s'affiche tant qu'aucun service n'est choisi, mais n'est plus un choix de la liste. */}
             <option value="" disabled hidden>
-              Service ?
+              -
             </option>
             {Object.entries(SERVING_MODE_LABELS).map(([key, label]) => (
               <option key={key} value={key}>
