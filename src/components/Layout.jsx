@@ -42,6 +42,9 @@ const FEATURES_ITEMS = [
   { key: "flash", label: "BibaFlash", twoTone: true },
   { key: "round", label: "BibaRound", twoTone: true },
   { key: "job", label: "BibaJob", twoTone: true },
+  // Affichage de l'app : boutons de l'accueil (BibaClub, BibaCal, BibaPlay, BibaMeet, BibaCare, BibaFlash, BibaRound, BibaJob) en Actif / Grisé / Masqué, table `home_tiles`.
+  // Déplacé de Système à Fonctionnalités, en dernier, le 2026-12-28 (décidé par Mehdi : il ne concerne que les fonctionnalités).
+  { key: "homeTiles", label: "Affichage" },
 ];
 
 const BUSINESS_ITEMS = [
@@ -58,8 +61,6 @@ const SYSTEM_ITEMS = [
   { key: "audit", label: "Audit" },
   { key: "countryRules", label: "Âge minimum / Pays" },
   { key: "featureFlags", label: "Feature flags" },
-  // Affichage de l'app : boutons de l'accueil (BibaClub, BibaCal, BibaPlay, BibaMeet, BibaCare, BibaFlash, BibaRound, BibaJob) en Actif / Grisé / Masqué, table `home_tiles`.
-  { key: "homeTiles", label: "Affichage" },
   { key: "crashReports", label: "Crash reports" },
   { key: "integrations", label: "Intégrations externes" },
   { key: "admins", label: "Administrateurs" },

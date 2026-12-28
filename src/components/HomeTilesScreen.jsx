@@ -12,7 +12,7 @@ import {
   tileSubtitle,
 } from "../data/homeTiles.js";
 
-// Système → Affichage : les huit boutons de l'accueil de l'app (BibaClub, BibaCal, BibaPlay, BibaMeet, BibaCare, BibaFlash, BibaRound, BibaJob ; les deux derniers ne sont pas encore construits).
+// Fonctionnalités → Affichage (dernière entrée de la section ; auparavant dans Système) : les huit boutons de l'accueil de l'app (BibaClub, BibaCal, BibaPlay, BibaMeet, BibaCare, BibaFlash, BibaRound, BibaJob ; les deux derniers ne sont pas encore construits).
 // Pour chacun : son état (Actif, Grisé avec le badge « Soon » et non cliquable, ou Masqué), sa place dans la grille (glisser-déposer) et son sous-titre,
 // pour tous les pays à la fois. Tout est dans la table `home_tiles` (voir bibamus-web/docs/DATABASE.md, « Boutons de l'accueil »). Les états et les places
 // s'enregistrent tout de suite (au clic, ou au lâcher du bloc glissé) ; le sous-titre avec « Enregistrer » (ou Entrée). L'app le voit à sa prochaine ouverture de l'accueil.
