@@ -7,7 +7,7 @@
 // enregistrées automatiquement (pas de bouton « Enregistrer »).
 // ============================================================
 import React, { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
-import { COLORS, MENU_CATEGORIES, DRINK_VOLUMES_CL, SERVING_MODE_LABELS, BEER_TYPES } from "../constants.js";
+import { COLORS, MENU_CATEGORIES, SERVING_MODE_LABELS, BEER_TYPES } from "../constants.js";
 import { updatePublicVenue, uploadVenueMenuPdf, loadBreweryNames, MENU_PDF_MAX_MB, MENU_PDF_MAX_BYTES } from "../data/sharedDirectories.js";
 import { ProductAppLines } from "./DrinkDisplay.jsx";
 import { NavIcon } from "./icons.jsx";
@@ -97,8 +97,65 @@ function PriceInput({ value, volumeId, toAdapt, onChange, onEnter }) {
   );
 }
 
+// Volume en texte libre (en cl) : on écrit « 33 », « 27,5 », « 150 », ou avec l'unité (« 33 cl », « 33 cl. », « 1,5 l » = 150 cl, « 330 ml » = 33 cl). Vide = pas de volume.
+// Renvoie un nombre de cl (supérieur à 0), null pour un champ vide, ou undefined quand le texte n'est pas un volume lisible.
+const parseVolume = (txt) => {
+  const t = String(txt).trim().toLowerCase().replace(/\s+/g, " ");
+  if (t === "") return null;
+  const m = t.match(/^(\d+(?:[.,]\d+)?)(?: ?(cl|l|ml)\.?)?$/);
+  if (!m) return undefined;
+  const n = parseFloat(m[1].replace(",", "."));
+  const cl = m[2] === "l" ? n * 100 : m[2] === "ml" ? n / 10 : n;
+  const rounded = Math.round(cl * 100) / 100;
+  return rounded > 0 && rounded <= 100000 ? rounded : undefined;
+};
+const fmtVolume = (cl) => (typeof cl === "number" && cl > 0 ? String(cl).replace(".", ",") : "");
+
+// Champ de volume : texte libre suivi de « cl », sélectionné au clic, mis en forme en le quittant. Entrée = passe au prix de la même ligne.
+function VolumeInput({ value, volumeId, onChange, onEnter }) {
+  const [txt, setTxt] = useState(() => fmtVolume(value));
+  const focusedRef = useRef(false);
+  useEffect(() => {
+    if (!focusedRef.current) setTxt(fmtVolume(value));
+  }, [value]);
+  return (
+    <div style={{ display: "flex", alignItems: "stretch", border: "2px solid #28405C", borderRadius: "6px", overflow: "hidden", flexShrink: 0 }}>
+      <input
+        type="text"
+        inputMode="decimal"
+        data-volume={volumeId}
+        aria-label="Volume"
+        value={txt}
+        onFocus={(e) => {
+          focusedRef.current = true;
+          e.target.select();
+        }}
+        onBlur={() => {
+          focusedRef.current = false;
+          const parsed = parseVolume(txt);
+          setTxt(fmtVolume(parsed === undefined ? value : parsed));
+        }}
+        onChange={(e) => {
+          const raw = e.target.value.replace(/[^0-9.,a-zA-Z ]/g, "");
+          setTxt(raw);
+          const parsed = parseVolume(raw);
+          if (parsed !== undefined) onChange(parsed);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onEnter?.(e.currentTarget);
+          }
+        }}
+        style={{ width: "46px", padding: "5px 6px", border: "none", fontSize: "12.5px", textAlign: "right", fontFamily: "'Urbanist', sans-serif", background: "#16273D", color: "#F2F2E8" }}
+      />
+      <span style={{ fontSize: "11.5px", color: "#8792A6", padding: "0 6px", display: "flex", alignItems: "center", background: "#0D1B2A" }}>cl.</span>
+    </div>
+  );
+}
+
 const selectStyle = { padding: "5px 6px", borderRadius: "6px", border: "2px solid #28405C", fontSize: "12px", background: "#0D1B2A", color: "#F2F2E8" };
-// Rond pointillé « + » (ajout d'un volume) : un menu sans flèche, de la taille d'un rond, calé sous les croix de suppression des volumes.
+// Rond pointillé « + » (ajout d'un volume) : un bouton de la taille d'un rond, calé sous les croix de suppression des volumes.
 const addCircleStyle = {
   appearance: "none",
   WebkitAppearance: "none",
@@ -116,24 +173,9 @@ const addCircleStyle = {
   textAlignLast: "center",
   cursor: "pointer",
 };
+// Bande des boutons (▲ ▼ × et repli) à droite de chaque bloc de la carte : une couleur différente et une fine barre la séparent du contenu.
+const STRIP_BG = "#0F1C2E";
 const iconBtn = { background: "none", border: "none", color: "#8792A6", fontSize: "11px", cursor: "pointer", padding: "2px 4px", lineHeight: 1 };
-
-// Menu déroulant dont la longue liste d'options n'est créée qu'au moment où on s'en approche (survol, clic, clavier) : sans ça, 80 lignes × 2 menus × 35 volumes
-// font plus de 5 000 éléments à l'ouverture de la carte. Tant qu'il n'a pas été approché, il ne contient que son choix actuel.
-function LazySelect({ value, currentLabel, blankLabel, hideBlank = false, renderOptions, onChange, style, ariaLabel, title }) {
-  const [armed, setArmed] = useState(false);
-  const arm = () => {
-    if (!armed) setArmed(true);
-  };
-  return (
-    <select tabIndex={-1} aria-label={ariaLabel} title={title} value={value} onChange={onChange} onMouseEnter={arm} onMouseDown={arm} onFocus={arm} onKeyDown={arm} style={style}>
-      <option value="" hidden={hideBlank}>
-        {blankLabel}
-      </option>
-      {armed ? renderOptions() : value !== "" && <option value={value}>{currentLabel}</option>}
-    </select>
-  );
-}
 
 // Boutons d'action de la colonne « Carte du lieu » (copier une carte, PDF de la carte).
 const actionBtn = { display: "inline-flex", alignItems: "center", background: "#16273D", border: "2px solid #28405C", borderRadius: "8px", padding: "6px 12px", fontSize: "12px", fontWeight: 600, color: "#F2F2E8", cursor: "pointer", whiteSpace: "nowrap", textDecoration: "none", lineHeight: 1.3 };
@@ -141,7 +183,7 @@ const actionBtn = { display: "inline-flex", alignItems: "center", background: "#
 const foldCircle = (size) => ({ width: `${size}px`, height: `${size}px`, flexShrink: 0, background: "#39FF66", color: "#0D1B2A", border: "none", borderRadius: "50%", fontSize: `${Math.round(size * 0.62)}px`, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, lineHeight: 1 });
 const pdfIconBtn = (color) => ({ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "28px", height: "28px", background: "none", border: "none", padding: 0, cursor: "pointer", color });
 
-const clLabel = (cl) => `${String(cl).replace(".", ",")} cl`;
+const clLabel = (cl) => `${String(cl).replace(".", ",")} cl.`;
 
 // Rond de profil du produit, comme dans l'app (EntityAvatar) : la photo de la fiche, sinon son emoji, sinon la petite bouteille verte sur fond gris-bleu.
 // Si la photo ne se charge pas, on retombe sur la bouteille. Chargement différé (liste de plusieurs centaines de lignes).
@@ -171,8 +213,8 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
   // Le produit tel qu'il s'affiche : la sous-catégorie vient de la fiche de la base produits.
   const shownDrink = useMemo(() => ({ ...resolved, beverageSubtype: master?.beverageSubtype }), [resolved, master]);
   const volumes = normalizeVolumes(raw);
-  const usedCl = new Set(volumes.map((v) => v.cl));
-  const addableCl = DRINK_VOLUMES_CL.filter((cl) => !usedCl.has(cl));
+  // Type de service tel qu'on l'écrit : le choix fait, sinon un trait « - » pour une bière (obligatoire à renseigner), rien pour les autres catégories.
+  const serviceLabel = raw.servingMode && SERVING_MODE_LABELS[raw.servingMode] ? SERVING_MODE_LABELS[raw.servingMode] : isBeer ? "-" : "";
 
   if (isGhostEntry(raw, resolved)) {
     return (
@@ -201,8 +243,10 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
       // Maintenir le clic (ou le doigt) sur le bloc, puis glisser : réordonne les produits de la catégorie. Sans effet sur les champs, menus et boutons.
       onPointerDown={canMove && !(isFirst && isLast) ? (e) => H.rowDown(e, raw.id) : undefined}
       onDragStart={(e) => e.preventDefault()}
-      style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px", transition: "border-color 0.6s", cursor: canMove && !(isFirst && isLast) ? "grab" : undefined }}
+      style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: 0, display: "flex", alignItems: "stretch", transition: "border-color 0.6s", cursor: canMove && !(isFirst && isLast) ? "grab" : undefined }}
     >
+      {/* Colonne du contenu (infos, résumé ou service et volumes) ; les boutons sont dans la bande de droite, de la hauteur du bloc. */}
+      <div style={{ flex: 1, minWidth: 0, padding: "8px 10px" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
         <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
           <ProductRound photoUrl={master?.mainPhotoUrl} emoji={master?.avatarEmoji} />
@@ -210,18 +254,100 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
             <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} producerLabel={master ? producerLabelOf(master, producers) : shownDrink.brewery || ""} />
           </div>
         </div>
-        {/* Bloc replié : un résumé des volumes et des prix (un par ligne, aligné à droite) remplace le menu de service et les champs. Un prix repris de la fiche et pas encore
-            adapté garde la couleur de son cadre. */}
+        {/* Bloc replié : le type de service puis les volumes et les prix en deux colonnes alignées (volumes à gauche, prix à droite) remplacent le menu de service et les
+            champs. Un prix repris de la fiche et pas encore adapté garde la couleur de son cadre. */}
         {folded && (
-          <div data-fold-summary style={{ alignSelf: "center", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px", fontSize: "11.5px", color: "#8792A6", whiteSpace: "nowrap" }}>
-            {volumes.map((v) => (
-              <span key={v.id} style={{ color: adaptSet.has(v.id) ? PRICE_TO_ADAPT_COLOR : "#F2F2E8" }}>
-                <span style={{ color: adaptSet.has(v.id) ? PRICE_TO_ADAPT_COLOR : "#8792A6" }}>{v.cl == null ? "—" : clLabel(v.cl)}</span> · {fmtPrice(v.price) ? `${fmtPrice(v.price)} €` : "— €"}
+          <div data-fold-summary style={{ alignSelf: "center", flexShrink: 0, marginRight: "16px", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "3px", fontSize: "11.5px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+            {serviceLabel && (
+              <span data-fold-service style={{ color: raw.servingMode ? "#F2F2E8" : "#8792A6", fontWeight: 600 }}>
+                {serviceLabel}
               </span>
-            ))}
+            )}
+            {/* Trois colonnes : volumes, fine barre verticale, prix (le « € » en plus petit). */}
+            <div style={{ display: "grid", gridTemplateColumns: "auto 1px auto", columnGap: "8px", rowGap: "2px" }}>
+              <span data-fold-bar aria-hidden="true" style={{ gridColumn: 2, gridRow: `1 / span ${Math.max(1, volumes.length)}`, background: "#28405C" }} />
+              {volumes.map((v, i) => {
+                const adapt = adaptSet.has(v.id);
+                return (
+                  <React.Fragment key={v.id}>
+                    <span data-fold-vol style={{ gridColumn: 1, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#8792A6", textAlign: "left" }}>
+                      {v.cl == null ? "—" : clLabel(v.cl)}
+                    </span>
+                    <span data-fold-price style={{ gridColumn: 3, gridRow: i + 1, color: adapt ? PRICE_TO_ADAPT_COLOR : "#F2F2E8", textAlign: "right" }}>
+                      {fmtPrice(v.price) || "—"} <span data-fold-euro style={{ fontSize: "9px" }}>€</span>
+                    </span>
+                  </React.Fragment>
+                );
+              })}
+            </div>
           </div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", flexShrink: 0 }}>
+      </div>
+      {/* Le type de service au-dessus du premier volume : un menu pour les bières & cidres, un simple texte (non modifiable ici) pour les autres catégories. */}
+      {/* Une barre fine sous le producteur sépare l'en-tête du produit de ses réglages (service, volumes et prix). */}
+      {!folded && <div data-carte-sep style={{ borderTop: "1px solid #28405C", marginTop: "8px" }} />}
+      {folded ? null : isBeer ? (
+        <div style={{ marginTop: "8px" }}>
+          <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
+            {/* Un trait « - » s'affiche tant qu'aucun service n'est choisi, mais n'est plus un choix de la liste. */}
+            <option value="" disabled hidden>
+              -
+            </option>
+            {Object.entries(SERVING_MODE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        raw.servingMode && <div style={{ marginTop: "6px", fontSize: "11.5px", color: "#8792A6" }}>{SERVING_MODE_LABELS[raw.servingMode]}</div>
+      )}
+      {/* Un volume par ligne, les uns sous les autres, en colonnes alignées (point, volume, prix, croix) ; le rond pointillé « + » est sous la croix du dernier volume
+          (dans la même colonne) : il ajoute un volume. */}
+      {!folded && (
+      <div style={{ display: "grid", gridTemplateColumns: volumes.length > 1 ? "auto auto auto auto" : "auto auto auto", justifyContent: "start", alignItems: "center", gap: "6px 4px", marginTop: "8px" }}>
+        {volumes.map((v) => (
+          <React.Fragment key={v.id}>
+            {volumes.length > 1 && (
+              <button
+                tabIndex={-1}
+                onClick={() => H.setDefault(raw.id, v.id)}
+                title={v.isDefault ? "Volume par défaut" : "Définir comme volume par défaut"}
+                style={{ width: "14px", height: "14px", flexShrink: 0, borderRadius: "50%", border: `2px solid ${v.isDefault ? "#39FF66" : "#28405C"}`, background: v.isDefault ? "#39FF66" : "transparent", padding: 0, cursor: "pointer" }}
+              />
+            )}
+            <VolumeInput
+              value={v.cl}
+              volumeId={v.id}
+              onChange={(cl) => H.volumeField(raw.id, v.id, { cl })}
+              onEnter={(el) => {
+                const price = el.closest("[data-entry]")?.querySelector(`[data-price="${v.id}"]`);
+                if (price) price.focus();
+              }}
+            />
+            <PriceInput value={v.price} volumeId={v.id} toAdapt={adaptSet.has(v.id)} onChange={(price) => H.volumeField(raw.id, v.id, { price })} onEnter={H.priceEnter} />
+            {volumes.length > 1 && (
+              <button tabIndex={-1} onClick={() => H.removeVolume(raw.id, v.id)} title="Retirer ce volume" aria-label="Retirer ce volume" style={{ ...iconBtn, color: "#FF3B4E", fontSize: "14px", padding: "0 2px", justifySelf: "center" }}>
+                ×
+              </button>
+            )}
+          </React.Fragment>
+        ))}
+        {/* Rond pointillé « + » : ajoute une ligne de volume vide et place le curseur dans son volume. */}
+        <button
+          tabIndex={-1}
+          title="Ajouter un volume"
+          aria-label="Ajouter un volume"
+          onClick={() => H.addVolume(raw.id)}
+          style={{ ...addCircleStyle, gridRow: volumes.length + 1, gridColumn: volumes.length > 1 ? 4 : 3, justifySelf: "center" }}
+        >
+          +
+        </button>
+      </div>
+      )}
+      </div>
+      <div data-carte-controls style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", padding: "8px 8px", background: STRIP_BG, borderLeft: "1px solid #28405C", borderRadius: "0 6px 6px 0" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0px" }}>
           {canMove && (
             <>
@@ -250,81 +376,6 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
           {folded ? "▸" : "▾"}
         </button>
         </div>
-      </div>
-      {/* Le type de service au-dessus du premier volume : un menu pour les bières & cidres, un simple texte (non modifiable ici) pour les autres catégories. */}
-      {folded ? null : isBeer ? (
-        <div style={{ marginTop: "8px" }}>
-          <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
-            <option value="">Service ?</option>
-            {Object.entries(SERVING_MODE_LABELS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : (
-        raw.servingMode && <div style={{ marginTop: "6px", fontSize: "11.5px", color: "#8792A6" }}>{SERVING_MODE_LABELS[raw.servingMode]}</div>
-      )}
-      {/* Un volume par ligne, les uns sous les autres, en colonnes alignées (point, volume, prix, croix) ; le rond pointillé « + » est sous la croix du dernier volume
-          (dans la même colonne) : il ajoute un volume. */}
-      {!folded && (
-      <div style={{ display: "grid", gridTemplateColumns: volumes.length > 1 ? "auto auto auto auto" : "auto auto auto", justifyContent: "start", alignItems: "center", gap: "6px 4px", marginTop: "8px" }}>
-        {volumes.map((v) => (
-          <React.Fragment key={v.id}>
-            {volumes.length > 1 && (
-              <button
-                tabIndex={-1}
-                onClick={() => H.setDefault(raw.id, v.id)}
-                title={v.isDefault ? "Volume par défaut" : "Définir comme volume par défaut"}
-                style={{ width: "14px", height: "14px", flexShrink: 0, borderRadius: "50%", border: `2px solid ${v.isDefault ? "#39FF66" : "#28405C"}`, background: v.isDefault ? "#39FF66" : "transparent", padding: 0, cursor: "pointer" }}
-              />
-            )}
-            <LazySelect
-              ariaLabel="Volume"
-              value={v.cl == null ? "" : String(v.cl)}
-              currentLabel={clLabel(v.cl)}
-              blankLabel="—"
-              onChange={(e) => H.volumeField(raw.id, v.id, { cl: e.target.value ? parseFloat(e.target.value) : null })}
-              style={{ ...selectStyle, minWidth: "76px" }}
-              renderOptions={() =>
-                // Un volume absent de la liste (ex. 27,5 ou 37,5 cl, repris de la fiche) reste affiché au lieu de retomber sur « — ».
-                [...DRINK_VOLUMES_CL, ...(v.cl && !DRINK_VOLUMES_CL.includes(v.cl) ? [v.cl] : [])]
-                  .sort((a, b) => a - b)
-                  .map((cl) => (
-                    <option key={cl} value={String(cl)}>
-                      {clLabel(cl)}
-                    </option>
-                  ))
-              }
-            />
-            <PriceInput value={v.price} volumeId={v.id} toAdapt={adaptSet.has(v.id)} onChange={(price) => H.volumeField(raw.id, v.id, { price })} onEnter={H.priceEnter} />
-            {volumes.length > 1 && (
-              <button tabIndex={-1} onClick={() => H.removeVolume(raw.id, v.id)} title="Retirer ce volume" aria-label="Retirer ce volume" style={{ ...iconBtn, color: "#FF3B4E", fontSize: "14px", padding: "0 2px", justifySelf: "center" }}>
-                ×
-              </button>
-            )}
-          </React.Fragment>
-        ))}
-        {/* Rond pointillé « + » : c'est un menu (les volumes pas encore pris) habillé en rond ; en choisir un ajoute le volume et place le curseur dans son prix. */}
-        <LazySelect
-          ariaLabel="Ajouter un volume"
-          title="Ajouter un volume"
-          value=""
-          blankLabel="+"
-          hideBlank
-          onChange={(e) => e.target.value && H.addVolume(raw.id, parseFloat(e.target.value))}
-          style={{ ...addCircleStyle, gridRow: volumes.length + 1, gridColumn: volumes.length > 1 ? 4 : 3, justifySelf: "center" }}
-          renderOptions={() =>
-            addableCl.map((cl) => (
-              <option key={cl} value={String(cl)}>
-                {clLabel(cl)}
-              </option>
-            ))
-          }
-        />
-      </div>
-      )}
     </div>
   );
 });
@@ -665,7 +716,7 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   useEffect(() => {
     const req = pendingFocusRef.current;
     if (!req) return;
-    const input = rightListRef.current?.querySelector(`[data-price="${req.volumeId}"]`);
+    const input = rightListRef.current?.querySelector(req.field === "volume" ? `[data-volume="${req.volumeId}"]` : `[data-price="${req.volumeId}"]`);
     if (!input) return;
     pendingFocusRef.current = null;
     const row = input.closest("[data-entry]");
@@ -713,10 +764,10 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
         }
         setVolumes(rawId, (vs) => vs.map((v) => (v.id === volumeId ? { ...v, ...patch } : v)));
       },
-      addVolume(rawId, cl) {
+      addVolume(rawId) {
         const id = nextId();
-        pendingFocusRef.current = { volumeId: id };
-        setVolumes(rawId, (vs) => [...vs, { id, cl, price: 0, isDefault: false }]);
+        pendingFocusRef.current = { volumeId: id, field: "volume" };
+        setVolumes(rawId, (vs) => [...vs, { id, cl: null, price: 0, isDefault: false }]);
       },
       // Un seul volume peut être « par défaut » à la fois.
       setDefault: (rawId, volumeId) => setVolumes(rawId, (vs) => vs.map((v) => ({ ...v, isDefault: v.id === volumeId }))),
