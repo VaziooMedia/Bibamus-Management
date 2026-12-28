@@ -8,7 +8,7 @@
 // ============================================================
 import React, { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
 import { COLORS, MENU_CATEGORIES, DRINK_VOLUMES_CL, SERVING_MODE_LABELS, BEER_TYPES } from "../constants.js";
-import { updatePublicVenue } from "../data/sharedDirectories.js";
+import { updatePublicVenue, uploadVenueMenuPdf, MENU_PDF_MAX_MB, MENU_PDF_MAX_BYTES } from "../data/sharedDirectories.js";
 import { ProductAppLines } from "./DrinkDisplay.jsx";
 import { NavIcon } from "./icons.jsx";
 import { BEER_CIDER_SUBTYPES, WINE_SUBTYPES, SPIRIT_SUBTYPES, SOFT_SUBTYPES, HOT_SUBTYPES, COCKTAIL_SUBTYPES, SNACK_SUBTYPES } from "./DrinkDetailPanel.jsx";
@@ -382,6 +382,10 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   const [status, setStatus] = useState("saved"); // saved | pending | saving | error
   const [saveError, setSaveError] = useState("");
   const [copyOpen, setCopyOpen] = useState(false);
+  // PDF de la carte : modifié ici, enregistré avec la carte (même enregistrement automatique).
+  const [pdfUrl, setPdfUrl] = useState(venue.menuPdfUrl || null);
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState("");
   const [wide, setWide] = useState(() => typeof window === "undefined" || window.innerWidth >= 960);
 
   const searchRef = useRef(null);
@@ -399,6 +403,10 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   const onMenuUpdatedRef = useRef(onMenuUpdated);
   onMenuUpdatedRef.current = onMenuUpdated;
   const dirtyRef = useRef(false);
+  const pdfRef = useRef(pdfUrl);
+  pdfRef.current = pdfUrl;
+  const pdfDirtyRef = useRef(false);
+  const uploadingPdfRef = useRef(false);
   const savingRef = useRef(false);
   const savePromiseRef = useRef(null);
   const timerRef = useRef(null);
@@ -413,17 +421,21 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
       let ok = true;
       while (dirtyRef.current) {
         const snapshot = menuRef.current;
+        const sendPdf = pdfDirtyRef.current;
+        const pdfSnapshot = pdfRef.current;
         dirtyRef.current = false;
+        pdfDirtyRef.current = false;
         setStatus("saving");
-        const result = await updatePublicVenue(venue.id, { menu: snapshot });
+        const result = await updatePublicVenue(venue.id, sendPdf ? { menu: snapshot, menuPdfUrl: pdfSnapshot } : { menu: snapshot });
         if (result?.error) {
           dirtyRef.current = true;
+          if (sendPdf) pdfDirtyRef.current = true;
           setSaveError(result.error);
           setStatus("error");
           ok = false;
           break;
         }
-        onMenuUpdatedRef.current?.(snapshot);
+        onMenuUpdatedRef.current?.(snapshot, sendPdf ? { menuPdfUrl: pdfSnapshot } : undefined);
       }
       if (ok) setStatus("saved");
       savingRef.current = false;
@@ -450,9 +462,49 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
     [changed]
   );
 
+  const changePdf = useCallback(
+    (url) => {
+      setPdfUrl(url);
+      pdfRef.current = url;
+      pdfDirtyRef.current = true;
+      changed();
+    },
+    [changed]
+  );
+
+  const handlePdfPicked = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setPdfError("");
+    if (file.type !== "application/pdf") {
+      setPdfError("Ce fichier n'est pas un PDF.");
+      return;
+    }
+    if (file.size > MENU_PDF_MAX_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1).replace(".", ",");
+      setPdfError(`Ce PDF fait ${sizeMb} Mo : la limite est de ${MENU_PDF_MAX_MB} Mo.`);
+      return;
+    }
+    uploadingPdfRef.current = true;
+    setUploadingPdf(true);
+    const url = await uploadVenueMenuPdf(venue.id, file);
+    uploadingPdfRef.current = false;
+    setUploadingPdf(false);
+    if (url) changePdf(url);
+    else setPdfError("L'envoi du PDF a échoué. Réessaie dans un instant.");
+  };
+
+  const removePdf = () => {
+    if (window.confirm("Retirer le PDF de la carte ?")) {
+      setPdfError("");
+      changePdf(null);
+    }
+  };
+
   useEffect(() => {
     const onBeforeUnload = (e) => {
-      if (dirtyRef.current || savingRef.current) {
+      if (dirtyRef.current || savingRef.current || uploadingPdfRef.current) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -469,6 +521,7 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   }, []);
 
   const handleClose = async () => {
+    if (uploadingPdfRef.current && !window.confirm("Un PDF est en cours d'envoi. Fermer quand même ?")) return;
     if (dirtyRef.current || savingRef.current) {
       const ok = await runSave();
       if (!ok && !window.confirm("L'enregistrement a échoué. Fermer quand même ?")) return;
@@ -849,13 +902,38 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", justifyContent: "flex-end", zIndex: 105 }}>
       <div style={{ width: "min(1180px, 100vw)", background: "#0D1B2A", height: "100%", display: "flex", flexDirection: "column", padding: "20px 24px 16px 24px", borderLeft: "2px solid #28405C", boxSizing: "border-box" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", marginBottom: "12px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px 16px", marginBottom: "12px" }}>
           <h2 style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "20px", margin: 0, display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
             <span style={{ width: "4px", height: "18px", background: "#39FF66", borderRadius: "2px", display: "inline-block", flexShrink: 0 }} />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Carte · {venue.name}</span>
           </h2>
           <div style={{ display: "flex", alignItems: "center", gap: "16px", flexShrink: 0 }}>
             <SaveStatus status={status} error={saveError} onRetry={runSave} />
+            {/* PDF de la carte : en haut à droite, avec « Copier la carte d'un autre lieu ». */}
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: "6px 12px", fontSize: "12px" }}>
+              {pdfError && <span style={{ color: "#FF3B4E" }}>{pdfError}</span>}
+              {uploadingPdf ? (
+                <span style={{ color: "#8792A6" }}>Envoi du PDF...</span>
+              ) : pdfUrl ? (
+                <>
+                  <a href={pdfUrl} target="_blank" rel="noreferrer" style={{ color: "#39FF66", fontWeight: 700 }}>
+                    PDF de la carte
+                  </a>
+                  <label title={`PDF uniquement, ${MENU_PDF_MAX_MB} Mo maximum`} style={{ color: "#8792A6", cursor: "pointer" }}>
+                    Remplacer
+                    <input type="file" accept="application/pdf" onChange={handlePdfPicked} style={{ display: "none" }} />
+                  </label>
+                  <button onClick={removePdf} title="Retirer le PDF de la carte" aria-label="Retirer le PDF de la carte" style={{ background: "none", border: "none", color: "#FF3B4E", fontSize: "15px", cursor: "pointer", padding: "0 2px", lineHeight: 1 }}>
+                    ×
+                  </button>
+                </>
+              ) : (
+                <label title={`PDF uniquement, ${MENU_PDF_MAX_MB} Mo maximum`} style={{ color: "#39FF66", fontWeight: 700, cursor: "pointer" }}>
+                  Ajouter le PDF de la carte
+                  <input type="file" accept="application/pdf" onChange={handlePdfPicked} style={{ display: "none" }} />
+                </label>
+              )}
+            </div>
             <button onClick={() => setCopyOpen(true)} style={{ background: "none", border: "none", color: "#39FF66", fontSize: "12px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
               Copier la carte d'un autre lieu
             </button>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient.js";
 import { WhatsappIcon, NavIcon, GoogleIcon, WebsiteIcon, FacebookIcon, InstagramIcon, TiktokIcon, SnapchatIcon, PhoneIcon, EmailIcon, TripadvisorIcon, RestaurantGuruIcon, PlaceCheckIcon } from "./icons.jsx";
-import { updatePublicVenue, deletePublicVenue, createPublicVenue, uploadVenuePhoto, uploadVenueMenuPdf, MENU_PDF_MAX_MB, MENU_PDF_MAX_BYTES, geocodeAddress, saveGeocodeResult, loadPublicVenues, mergeEntities, loadVenueRatingSummary } from "../data/sharedDirectories.js";
+import { updatePublicVenue, deletePublicVenue, createPublicVenue, uploadVenuePhoto, geocodeAddress, saveGeocodeResult, loadPublicVenues, mergeEntities, loadVenueRatingSummary } from "../data/sharedDirectories.js";
 import { CertificationLevelSelector } from "./CertificationLevelSelector.jsx";
 import { AlternateNamesFields } from "./AlternateNamesFields.jsx";
 import { SearchableSelect } from "./SearchableSelect.jsx";
@@ -159,8 +159,6 @@ export function VenueDetailPanel({ venue, onClose, onSaved, onMenuSaved, drinksD
   const [menuPdfUrl, setMenuPdfUrl] = useState(venue?.menuPdfUrl || null);
   const [uploadingProfile, setUploadingProfile] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
-  const [uploadingMenu, setUploadingMenu] = useState(false);
-  const [menuPdfError, setMenuPdfError] = useState("");
   const [status, setStatus] = useState(venue?.status || "draft");
   const [certificationLevel, setCertificationLevel] = useState(venue?.certificationLevel || "bibamus");
   const [duplicateOfId, setDuplicateOfId] = useState(venue?.duplicateOfId || null);
@@ -367,30 +365,6 @@ export function VenueDetailPanel({ venue, onClose, onSaved, onMenuSaved, drinksD
     setUploadingCover(false);
   };
 
-  const handleUploadMenuPdf = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setMenuPdfError("");
-    if (file.type !== "application/pdf") {
-      setMenuPdfError("Ce fichier n'est pas un PDF.");
-      e.target.value = "";
-      return;
-    }
-    if (file.size > MENU_PDF_MAX_BYTES) {
-      const sizeMb = (file.size / (1024 * 1024)).toFixed(1).replace(".", ",");
-      setMenuPdfError(`Ce PDF fait ${sizeMb} Mo : la limite est de ${MENU_PDF_MAX_MB} Mo.`);
-      e.target.value = "";
-      return;
-    }
-    setUploadingMenu(true);
-    const tempId = venue?.id || `pending-${Date.now()}`;
-    const url = await uploadVenueMenuPdf(tempId, file);
-    if (url) setMenuPdfUrl(url);
-    else setMenuPdfError("L'envoi du PDF a échoué. Réessaie dans un instant.");
-    setUploadingMenu(false);
-    e.target.value = "";
-  };
-
   const requiredOk = form.name.trim() && form.streetName.trim() && form.streetNumber.trim();
 
   return (
@@ -473,38 +447,6 @@ export function VenueDetailPanel({ venue, onClose, onSaved, onMenuSaved, drinksD
           <>
             <AdminPhotoField label="Image de profil (400×400)" photoUrl={profilePhotoUrl} onUpload={handleUploadProfile} onDelete={() => setProfilePhotoUrl(null)} uploading={uploadingProfile} />
             <AdminPhotoField label="Image de couverture (1200×400)" photoUrl={coverPhotoUrl} aspect="banner" onUpload={handleUploadCover} onDelete={() => setCoverPhotoUrl(null)} uploading={uploadingCover} />
-            <div style={separatorStyle} />
-            <label style={labelStyle}>Carte (PDF)</label>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
-              <label
-                style={{
-                  background: "#16273D",
-                  border: "2px solid #28405C",
-                  borderRadius: "8px",
-                  padding: "9px 14px",
-                  fontSize: "12.5px",
-                  color: "#F2F2E8",
-                  cursor: "pointer",
-                }}
-              >
-                {uploadingMenu ? "Envoi..." : menuPdfUrl ? "Remplacer le PDF" : "Ajouter un PDF"}
-                <input type="file" accept="application/pdf" onChange={handleUploadMenuPdf} style={{ display: "none" }} disabled={uploadingMenu} />
-              </label>
-              {menuPdfUrl && (
-                <>
-                  <a href={menuPdfUrl} target="_blank" rel="noreferrer" style={{ fontSize: "12.5px", color: "#39FF66" }}>
-                    Voir le PDF actuel
-                  </a>
-                  <button onClick={() => setMenuPdfUrl(null)} style={{ background: "none", border: "none", color: "#FF3B4E", fontSize: "12px", cursor: "pointer" }}>
-                    Retirer
-                  </button>
-                </>
-              )}
-            </div>
-            <p style={{ fontSize: "11px", color: "#8792A6", margin: menuPdfError ? "0 0 6px 0" : "0 0 18px 0" }}>
-              PDF uniquement, {MENU_PDF_MAX_MB} Mo maximum.
-            </p>
-            {menuPdfError && <p style={{ color: "#FF3B4E", fontSize: "12.5px", margin: "0 0 18px 0" }}>{menuPdfError}</p>}
           </>
         )}
 
@@ -873,14 +815,16 @@ export function VenueDetailPanel({ venue, onClose, onSaved, onMenuSaved, drinksD
 
     {openCategoryScreen && (
       <VenueCategoryMenuScreen
-        venue={{ ...venue, menu: venueMenu }}
+        venue={{ ...venue, menu: venueMenu, menuPdfUrl }}
         category={openCategoryScreen}
         drinksDirectory={drinksDirectory || []}
         onClose={() => setOpenCategoryScreen(null)}
-        onMenuUpdated={(newMenu) => {
+        onMenuUpdated={(newMenu, pdfPatch) => {
           setVenueMenu(newMenu);
+          // Le PDF de la carte, modifié dans l'éditeur, est aussi gardé par la fiche : son bouton « Enregistrer » enverrait sinon l'ancien PDF.
+          if (pdfPatch) setMenuPdfUrl(pdfPatch.menuPdfUrl);
           // La liste des lieux garde la carte enregistrée : sinon, en rouvrant le lieu, on retrouve l'ancienne carte (et un nouvel enregistrement l'écraserait).
-          onMenuSaved?.(venue.id, newMenu);
+          onMenuSaved?.(venue.id, newMenu, pdfPatch);
         }}
       />
     )}
