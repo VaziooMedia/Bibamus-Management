@@ -287,22 +287,6 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
           <>
             <NavButton item={{ key: "dashboard", label: "Tableau de bord" }} current={current} onNavigate={onNavigate} />
 
-            <SectionHeader title="Communication" expanded={communicationOpen} onToggle={() => setCommunicationOpen((o) => !o)} />
-            {communicationOpen &&
-              COMMUNICATION_ITEMS.map((item) => {
-                const badge =
-                  item.key === "notifications"
-                    ? pendingReportsCount + newItemsCounts.drinks + newItemsCounts.venues + newItemsCounts.brands + newItemsCounts.breweries + newItemsCounts.shops
-                    : item.key === "chatTeam"
-                    ? unreadChatCounts.chatTeam
-                    : item.key === "chatUsers"
-                    ? unreadChatCounts.chatUsers
-                    : item.key === "chatBusiness"
-                    ? unreadChatCounts.chatBusiness
-                    : undefined;
-                return <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} badge={badge} />;
-              })}
-
             <SectionHeader title="DataBase" expanded={databaseSectionOpen} onToggle={() => setDatabaseSectionOpen((o) => !o)} />
             {databaseSectionOpen &&
               DATABASE_ITEMS.map((item) => (
@@ -318,11 +302,27 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
                 <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} badge={item.key === "claims" ? openClaimsCount : undefined} />
               ))}
 
+            <SectionHeader title="Système" expanded={systemOpen} onToggle={() => setSystemOpen((o) => !o)} />
+            {systemOpen && SYSTEM_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
+
             <SectionHeader title="Analytics" expanded={analyticsOpen} onToggle={() => setAnalyticsOpen((o) => !o)} />
             {analyticsOpen && ANALYTICS_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
 
-            <SectionHeader title="Système" expanded={systemOpen} onToggle={() => setSystemOpen((o) => !o)} />
-            {systemOpen && SYSTEM_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
+            <SectionHeader title="Communication" expanded={communicationOpen} onToggle={() => setCommunicationOpen((o) => !o)} />
+            {communicationOpen &&
+              COMMUNICATION_ITEMS.map((item) => {
+                const badge =
+                  item.key === "notifications"
+                    ? pendingReportsCount + newItemsCounts.drinks + newItemsCounts.venues + newItemsCounts.brands + newItemsCounts.breweries + newItemsCounts.shops
+                    : item.key === "chatTeam"
+                    ? unreadChatCounts.chatTeam
+                    : item.key === "chatUsers"
+                    ? unreadChatCounts.chatUsers
+                    : item.key === "chatBusiness"
+                    ? unreadChatCounts.chatBusiness
+                    : undefined;
+                return <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} badge={badge} />;
+              })}
           </>
         )}
 
