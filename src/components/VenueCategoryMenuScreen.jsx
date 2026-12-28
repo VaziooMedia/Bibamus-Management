@@ -137,6 +137,8 @@ function LazySelect({ value, currentLabel, blankLabel, hideBlank = false, render
 
 // Boutons d'action de la colonne « Carte du lieu » (copier une carte, PDF de la carte).
 const actionBtn = { display: "inline-flex", alignItems: "center", background: "#16273D", border: "2px solid #28405C", borderRadius: "8px", padding: "6px 12px", fontSize: "12px", fontWeight: 600, color: "#F2F2E8", cursor: "pointer", whiteSpace: "nowrap", textDecoration: "none", lineHeight: 1.3 };
+// Bouton de repli : un rond vert fluo avec la flèche ▾ (déplié) ou ▸ (replié), les mêmes signes que les sections de la fiche du lieu.
+const foldCircle = (size) => ({ width: `${size}px`, height: `${size}px`, flexShrink: 0, background: "#39FF66", color: "#0D1B2A", border: "none", borderRadius: "50%", fontSize: `${Math.round(size * 0.62)}px`, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, lineHeight: 1 });
 const pdfIconBtn = (color) => ({ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "28px", height: "28px", background: "none", border: "none", padding: 0, cursor: "pointer", color });
 
 const clLabel = (cl) => `${String(cl).replace(".", ",")} cl`;
@@ -163,7 +165,7 @@ const ProductRound = memo(function ProductRound({ photoUrl, emoji }) {
 });
 
 // Ligne d'un produit de la carte : volumes (cl + prix) toujours visibles sur la ligne, pas de dépliage.
-const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLast, canMove, adaptSet, flash, H }) {
+const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLast, canMove, adaptSet, flash, folded, H }) {
   const resolved = useMemo(() => resolveMenuItem(raw, master ? [master] : EMPTY_ARRAY), [raw, master]);
   const isBeer = BEER_TYPES.includes(resolved.type);
   // Le produit tel qu'il s'affiche : la sous-catégorie vient de la fiche de la base produits.
@@ -208,7 +210,19 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
             <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} producerLabel={master ? producerLabelOf(master, producers) : shownDrink.brewery || ""} />
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0px", flexShrink: 0 }}>
+        {/* Bloc replié : un résumé des volumes et des prix (un par ligne, aligné à droite) remplace le menu de service et les champs. Un prix repris de la fiche et pas encore
+            adapté garde la couleur de son cadre. */}
+        {folded && (
+          <div data-fold-summary style={{ alignSelf: "center", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px", fontSize: "11.5px", color: "#8792A6", whiteSpace: "nowrap" }}>
+            {volumes.map((v) => (
+              <span key={v.id} style={{ color: adaptSet.has(v.id) ? PRICE_TO_ADAPT_COLOR : "#F2F2E8" }}>
+                <span style={{ color: adaptSet.has(v.id) ? PRICE_TO_ADAPT_COLOR : "#8792A6" }}>{v.cl == null ? "—" : clLabel(v.cl)}</span> · {fmtPrice(v.price) ? `${fmtPrice(v.price)} €` : "— €"}
+              </span>
+            ))}
+          </div>
+        )}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0px" }}>
           {canMove && (
             <>
               <button tabIndex={-1} onClick={() => H.move(raw.id, "up")} disabled={isFirst} title="Monter" style={{ ...iconBtn, opacity: isFirst ? 0.3 : 1, cursor: isFirst ? "default" : "pointer" }}>
@@ -231,9 +245,14 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
             ×
           </button>
         </div>
+        {/* Sous les boutons de tri et de suppression : replie / déplie ce bloc. */}
+        <button tabIndex={-1} onClick={() => H.toggleFold(raw.id)} aria-expanded={!folded} aria-label={`${folded ? "Déplier" : "Replier"} ${resolved.name}`} title={folded ? "Déplier" : "Replier"} style={foldCircle(24)}>
+          {folded ? "▸" : "▾"}
+        </button>
+        </div>
       </div>
       {/* Le type de service au-dessus du premier volume : un menu pour les bières & cidres, un simple texte (non modifiable ici) pour les autres catégories. */}
-      {isBeer ? (
+      {folded ? null : isBeer ? (
         <div style={{ marginTop: "8px" }}>
           <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
             <option value="">Service ?</option>
@@ -249,6 +268,7 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
       )}
       {/* Un volume par ligne, les uns sous les autres, en colonnes alignées (point, volume, prix, croix) ; le rond pointillé « + » est sous la croix du dernier volume
           (dans la même colonne) : il ajoute un volume. */}
+      {!folded && (
       <div style={{ display: "grid", gridTemplateColumns: volumes.length > 1 ? "auto auto auto auto" : "auto auto auto", justifyContent: "start", alignItems: "center", gap: "6px 4px", marginTop: "8px" }}>
         {volumes.map((v) => (
           <React.Fragment key={v.id}>
@@ -304,6 +324,7 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
           }
         />
       </div>
+      )}
     </div>
   );
 });
@@ -383,6 +404,8 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   // Volumes dont le prix vient d'être repris de la fiche et n'a pas encore été touché (cadre rose fluo). Propre à cette session d'encodage.
   const [priceToAdapt, setPriceToAdapt] = useState(() => new Set());
   const [flashId, setFlashId] = useState(null);
+  // Produits de la carte dont le bloc est replié (en mémoire, le temps de l'ouverture de l'éditeur ; un produit ajouté arrive toujours déplié).
+  const [folded, setFolded] = useState(() => new Set());
   const [status, setStatus] = useState("saved"); // saved | pending | saving | error
   const [saveError, setSaveError] = useState("");
   const [copyOpen, setCopyOpen] = useState(false);
@@ -706,6 +729,12 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
           return wasDefault ? remaining.map((v, i) => (i === 0 ? { ...v, isDefault: true } : v)) : remaining;
         }),
       servingMode: (rawId, servingMode) => patchRaw(rawId, (it) => ({ ...it, servingMode })),
+      toggleFold: (rawId) =>
+        setFolded((prev) => {
+          const next = new Set(prev);
+          if (!next.delete(rawId)) next.add(rawId);
+          return next;
+        }),
       remove: (rawId) => mutate((m) => m.filter((it) => it.id !== rawId)),
       // Classement manuel : échange la position réelle de deux produits de CETTE catégorie dans le tableau global — les autres catégories ne bougent pas.
       move(rawId, direction) {
@@ -847,11 +876,34 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   const pills = [...MENU_CATEGORIES, ...((categoryCounts["Non classé"] || 0) > 0 || isCleanup ? ["Non classé"] : [])];
 
   // ---- Affichage --------------------------------------------------------------
+  const allFolded = currentEntries.length > 0 && currentEntries.every((e) => folded.has(e.raw.id));
   const carteColumn = (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0, flex: 1 }}>
       <div style={{ padding: "0 0 10px 0" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px 12px" }}>
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px 12px" }}>
           <ColumnTitle count={currentEntries.length}>{isCleanup ? "Produits sans catégorie" : "Carte du lieu"}</ColumnTitle>
+          {/* Repli commun, au milieu de la place libre entre le titre et les boutons de droite : replie tous les blocs de la catégorie ouverte, ou les déplie tous quand ils
+              sont tous repliés. Sans bouton, la place libre pousse quand même les boutons à droite. */}
+          <div data-fold-all-slot style={{ flex: "1 1 0", minWidth: 0, display: "flex", justifyContent: "center" }}>
+            {!isCleanup && currentEntries.length > 1 && (
+              <button
+                onClick={() => {
+                  const ids = currentEntries.map((e) => e.raw.id);
+                  setFolded((prev) => {
+                    const next = new Set(prev);
+                    if (ids.every((id) => prev.has(id))) ids.forEach((id) => next.delete(id));
+                    else ids.forEach((id) => next.add(id));
+                    return next;
+                  });
+                }}
+                aria-label={allFolded ? "Tout déplier" : "Tout replier"}
+                title={allFolded ? "Tout déplier" : "Tout replier"}
+                style={foldCircle(28)}
+              >
+                {allFolded ? "▸" : "▾"}
+              </button>
+            )}
+          </div>
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: "8px" }}>
             <button onClick={() => setCopyOpen(true)} style={actionBtn}>
               Copier la carte d'un autre lieu
@@ -892,7 +944,7 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
         )}
         {currentEntries.map(({ raw, master }, idx) => {
           const adapt = normalizeVolumes(raw).some((v) => priceToAdapt.has(v.id)) ? priceToAdapt : EMPTY_SET;
-          return <CarteRow key={raw.id} raw={raw} master={master} producers={producers} isFirst={idx === 0} isLast={idx === currentEntries.length - 1} canMove={!isCleanup} adaptSet={adapt} flash={flashId === raw.id} H={H} />;
+          return <CarteRow key={raw.id} raw={raw} master={master} producers={producers} isFirst={idx === 0} isLast={idx === currentEntries.length - 1} canMove={!isCleanup} adaptSet={adapt} flash={flashId === raw.id} folded={folded.has(raw.id)} H={H} />;
         })}
       </div>
     </div>
