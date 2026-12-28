@@ -14,6 +14,7 @@ import { BEER_CIDER_SUBTYPES, WINE_SUBTYPES, SPIRIT_SUBTYPES, SOFT_SUBTYPES, HOT
 import { resolveMenuItem, nextId, normalizeForSearch } from "../utils.js";
 import { VenueMenuCopyDialog } from "./VenueMenuCopyDialog.jsx";
 import { isGhostEntry, entryCategoryOf, normalizeVolumes } from "./venueMenuHelpers.js";
+import { startRowHold } from "./rowDrag.js";
 
 // Réexporté : la fiche du lieu s'en sert pour compter les produits par catégorie.
 export { entryCategoryOf };
@@ -167,7 +168,13 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
   }
 
   return (
-    <div data-entry={raw.id} style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px", transition: "border-color 0.6s" }}>
+    <div
+      data-entry={raw.id}
+      // Maintenir le clic (ou le doigt) sur le bloc, puis glisser : réordonne les produits de la catégorie. Sans effet sur les champs, menus et boutons.
+      onPointerDown={canMove && !(isFirst && isLast) ? (e) => H.rowDown(e, raw.id) : undefined}
+      onDragStart={(e) => e.preventDefault()}
+      style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px", transition: "border-color 0.6s", cursor: canMove && !(isFirst && isLast) ? "grab" : undefined }}
+    >
       <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} />
@@ -565,7 +572,15 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
     // Point de passage unique pour toute modification des volumes — une entrée à l'ancien format (volumeCl/price posés directement dessus) n'a ce
     // tableau que « synthétisé à la volée » par normalizeVolumes ; dès qu'on le réécrit, on efface les deux anciens champs du même coup.
     const setVolumes = (rawId, fn) => patchRaw(rawId, (it) => ({ ...it, volumes: fn(normalizeVolumes(it)), volumeCl: undefined, price: undefined }));
-    return {
+    // Identifiants des produits de la catégorie ouverte, dans l'ordre de la carte.
+    const idsInCurrentCategory = (m) =>
+      m
+        .filter((raw) => {
+          const master = raw.fromDirectory && raw.sourceDrinkId ? dirMapRef.current.get(raw.sourceDrinkId) : undefined;
+          return entryCategoryOf(raw, resolveMenuItem(raw, master ? [master] : EMPTY_ARRAY)) === categoryRef.current;
+        })
+        .map((raw) => raw.id);
+    const api = {
       volumeField(rawId, volumeId, patch) {
         // Dès que le prix est modifié, il n'est plus « à adapter » : le cadre rose disparaît.
         if ("price" in patch) {
@@ -598,12 +613,7 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
       // Classement manuel : échange la position réelle de deux produits de CETTE catégorie dans le tableau global — les autres catégories ne bougent pas.
       move(rawId, direction) {
         mutate((m) => {
-          const inCategory = m
-            .filter((raw) => {
-              const master = raw.fromDirectory && raw.sourceDrinkId ? dirMapRef.current.get(raw.sourceDrinkId) : undefined;
-              return entryCategoryOf(raw, resolveMenuItem(raw, master ? [master] : EMPTY_ARRAY)) === categoryRef.current;
-            })
-            .map((raw) => raw.id);
+          const inCategory = idsInCurrentCategory(m);
           const pos = inCategory.indexOf(rawId);
           const swapPos = direction === "up" ? pos - 1 : pos + 1;
           if (pos < 0 || swapPos < 0 || swapPos >= inCategory.length) return m;
@@ -612,6 +622,41 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
           const copy = [...m];
           [copy[iA], copy[iB]] = [copy[iB], copy[iA]];
           return copy;
+        });
+      },
+      // Glisser-déposer : le produit va à la place `toIndex` parmi ceux de la catégorie ; les produits de la catégorie se redistribuent sur les mêmes emplacements
+      // du tableau global, les autres catégories ne bougent pas.
+      reorder(rawId, toIndex) {
+        mutate((m) => {
+          const inCategory = idsInCurrentCategory(m);
+          const from = inCategory.indexOf(rawId);
+          if (from < 0 || toIndex === from || toIndex < 0 || toIndex >= inCategory.length) return m;
+          const order = [...inCategory];
+          order.splice(from, 1);
+          order.splice(toIndex, 0, rawId);
+          const inSet = new Set(inCategory);
+          const byId = new Map(m.map((it) => [it.id, it]));
+          const slots = [];
+          m.forEach((it, i) => {
+            if (inSet.has(it.id)) slots.push(i);
+          });
+          const copy = [...m];
+          slots.forEach((slot, k) => {
+            copy[slot] = byId.get(order[k]);
+          });
+          return copy;
+        });
+      },
+      rowDown(e, rawId) {
+        startRowHold(e, {
+          container: rightListRef.current,
+          rowId: rawId,
+          onDrop: (id, to) => {
+            api.reorder(id, to);
+            setFlashId(id);
+            clearTimeout(flashTimerRef.current);
+            flashTimerRef.current = setTimeout(() => setFlashId(null), 1400);
+          },
         });
       },
       priceEnter() {
@@ -623,6 +668,7 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
         }
       },
     };
+    return api;
   }, [mutate]);
 
   // ---- Recherche : clavier --------------------------------------------------
