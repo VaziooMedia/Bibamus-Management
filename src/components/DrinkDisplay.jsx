@@ -173,6 +173,44 @@ export function ProductDetailLine({ drink, trailing }) {
   );
 }
 
+// Un produit « comme dans l'app » (Mes Produits, DrinkChecks) : le nom en gras, puis UNE ligne de détails séparés par des points vert fluo —
+// sous-catégorie · pays (drapeau) · degré (« 6.5% ABV ») · Bio · Sans gluten —, puis le producteur sur une seconde ligne. Le degré n'est pas affiché pour les
+// produits sans alcool par définition (Softs & Eaux, Boissons chaudes sauf Hot Mix, Snacks), sauf s'il est supérieur à 0.
+// subtypeLabel : le nom de la sous-catégorie (déjà traduit), ou rien.
+export function ProductAppLines({ drink, subtypeLabel }) {
+  const size = 11;
+  const country = countryBadgeItem(drink, size);
+  const specifics = specificsBadgeItems(drink, size);
+  const bio = specifics.find((it) => it.key === "bio");
+  const gf = specifics.find((it) => it.key === "gf");
+  const alcoholFreeByDefinition = NON_ALCOHOLIC_DRINK_TYPES.includes(drink.type) && drink.beverageSubtype !== "hot_mix";
+  const showAbv = drink.abv != null && !(alcoholFreeByDefinition && !(drink.abv > 0));
+  const parts = [
+    subtypeLabel ? <span key="sub">{subtypeLabel}</span> : null,
+    country ? renderBadgeItem(country, drink, null, size) : null,
+    showAbv ? <span key="abv">{Number(drink.abv).toFixed(1)}% ABV</span> : null,
+    bio ? renderBadgeItem(bio, drink, null, size) : null,
+    gf ? renderBadgeItem(gf, drink, null, size) : null,
+  ].filter(Boolean);
+  const dot = (k) => <span key={k} style={{ width: "4px", height: "4px", borderRadius: "50%", background: COLORS.amber, display: "inline-block", flexShrink: 0 }} />;
+  return (
+    <div>
+      <div style={{ fontWeight: 700, fontSize: "13px", color: COLORS.ink }}>{drink.name}</div>
+      {parts.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", marginTop: "3px", fontSize: "11.5px", color: COLORS.inkSoft }}>
+          {parts.map((part, i) => (
+            <React.Fragment key={i}>
+              {i > 0 && dot(`d${i}`)}
+              {part}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+      {drink.brewery && <div style={{ marginTop: "3px", fontSize: "11.5px", color: COLORS.inkSoft }}>{drink.brewery}</div>}
+    </div>
+  );
+}
+
 // Les 3 lignes ensemble, pour les contextes où rien ne contraint leur largeur (ex. sélecteur de
 // répertoire) — équivalent à empiler ProductInfoLines puis ProductDetailLine.
 export function ProductSummaryLines({ drink, trailing }) {

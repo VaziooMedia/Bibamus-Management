@@ -9,7 +9,8 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
 import { MENU_CATEGORIES, DRINK_VOLUMES_CL, SERVING_MODE_LABELS, BEER_TYPES } from "../constants.js";
 import { updatePublicVenue } from "../data/sharedDirectories.js";
-import { ProductInfoLines, ProductDetailLine, ProductSummaryLines } from "./DrinkDisplay.jsx";
+import { ProductAppLines } from "./DrinkDisplay.jsx";
+import { BEER_CIDER_SUBTYPES, WINE_SUBTYPES, SPIRIT_SUBTYPES, SOFT_SUBTYPES, HOT_SUBTYPES, COCKTAIL_SUBTYPES, SNACK_SUBTYPES } from "./DrinkDetailPanel.jsx";
 import { resolveMenuItem, nextId, normalizeForSearch } from "../utils.js";
 import { VenueMenuCopyDialog } from "./VenueMenuCopyDialog.jsx";
 import { isGhostEntry, entryCategoryOf, normalizeVolumes } from "./venueMenuHelpers.js";
@@ -22,6 +23,9 @@ function formatGhostPrice(raw) {
   const price = normalizeVolumes(raw)[0]?.price;
   return typeof price === "number" && price > 0 ? `${price.toFixed(2).replace(".", ",")} €` : "";
 }
+
+// Nom affiché d'une sous-catégorie (« Bière », « Whisky »…), d'après les listes de la fiche produit.
+const SUBTYPE_FR = Object.fromEntries([...BEER_CIDER_SUBTYPES, ...WINE_SUBTYPES, ...SPIRIT_SUBTYPES, ...SOFT_SUBTYPES, ...HOT_SUBTYPES, ...COCKTAIL_SUBTYPES, ...SNACK_SUBTYPES].map((x) => [x.code, x.fr]));
 
 const EMPTY_ARRAY = [];
 const EMPTY_SET = new Set();
@@ -92,18 +96,39 @@ function PriceInput({ value, volumeId, toAdapt, onChange, onEnter }) {
 }
 
 const selectStyle = { padding: "5px 6px", borderRadius: "6px", border: "2px solid #28405C", fontSize: "12px", background: "#0D1B2A", color: "#F2F2E8" };
+// Rond pointillé « + » (ajout d'un volume) : un menu sans flèche, de la taille d'un rond, calé sous les points « par défaut » des volumes.
+const addCircleStyle = {
+  appearance: "none",
+  WebkitAppearance: "none",
+  width: "20px",
+  height: "20px",
+  marginLeft: "-3px",
+  padding: 0,
+  borderRadius: "50%",
+  border: "2px dashed #8792A6",
+  background: "transparent",
+  color: "#8792A6",
+  fontSize: "14px",
+  fontWeight: 700,
+  lineHeight: 1,
+  textAlign: "center",
+  textAlignLast: "center",
+  cursor: "pointer",
+};
 const iconBtn = { background: "none", border: "none", color: "#8792A6", fontSize: "11px", cursor: "pointer", padding: "2px 4px", lineHeight: 1 };
 
 // Menu déroulant dont la longue liste d'options n'est créée qu'au moment où on s'en approche (survol, clic, clavier) : sans ça, 80 lignes × 2 menus × 35 volumes
 // font plus de 5 000 éléments à l'ouverture de la carte. Tant qu'il n'a pas été approché, il ne contient que son choix actuel.
-function LazySelect({ value, currentLabel, blankLabel, renderOptions, onChange, style, ariaLabel }) {
+function LazySelect({ value, currentLabel, blankLabel, hideBlank = false, renderOptions, onChange, style, ariaLabel, title }) {
   const [armed, setArmed] = useState(false);
   const arm = () => {
     if (!armed) setArmed(true);
   };
   return (
-    <select tabIndex={-1} aria-label={ariaLabel} value={value} onChange={onChange} onMouseEnter={arm} onMouseDown={arm} onFocus={arm} onKeyDown={arm} style={style}>
-      <option value="">{blankLabel}</option>
+    <select tabIndex={-1} aria-label={ariaLabel} title={title} value={value} onChange={onChange} onMouseEnter={arm} onMouseDown={arm} onFocus={arm} onKeyDown={arm} style={style}>
+      <option value="" hidden={hideBlank}>
+        {blankLabel}
+      </option>
       {armed ? renderOptions() : value !== "" && <option value={value}>{currentLabel}</option>}
     </select>
   );
@@ -115,8 +140,8 @@ const clLabel = (cl) => `${String(cl).replace(".", ",")} cl`;
 const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove, adaptSet, flash, H }) {
   const resolved = useMemo(() => resolveMenuItem(raw, master ? [master] : EMPTY_ARRAY), [raw, master]);
   const isBeer = BEER_TYPES.includes(resolved.type);
-  // Pour les bières, le type de service est un menu sur la ligne : on ne le répète pas en texte.
-  const shownDrink = useMemo(() => (isBeer ? { ...resolved, servingMode: "" } : resolved), [resolved, isBeer]);
+  // Le produit tel qu'il s'affiche : la sous-catégorie vient de la fiche de la base produits.
+  const shownDrink = useMemo(() => ({ ...resolved, beverageSubtype: master?.beverageSubtype }), [resolved, master]);
   const volumes = normalizeVolumes(raw);
   const usedCl = new Set(volumes.map((v) => v.cl));
   const addableCl = DRINK_VOLUMES_CL.filter((cl) => !usedCl.has(cl));
@@ -146,8 +171,7 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
     <div data-entry={raw.id} style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px", transition: "border-color 0.6s" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <ProductInfoLines drink={shownDrink} />
-          <ProductDetailLine drink={resolved} />
+          <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0px", flexShrink: 0 }}>
           {canMove && (
@@ -173,9 +197,24 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
           </button>
         </div>
       </div>
-      {/* Un volume par ligne, les uns sous les autres ; « + volume » et le type de service suivent le dernier volume. */}
+      {/* Le type de service au-dessus du premier volume : un menu pour les bières & cidres, un simple texte (non modifiable ici) pour les autres catégories. */}
+      {isBeer ? (
+        <div style={{ marginTop: "8px" }}>
+          <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
+            <option value="">Service ?</option>
+            {Object.entries(SERVING_MODE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        raw.servingMode && <div style={{ marginTop: "6px", fontSize: "11.5px", color: "#8792A6" }}>{SERVING_MODE_LABELS[raw.servingMode]}</div>
+      )}
+      {/* Un volume par ligne, les uns sous les autres ; le rond pointillé « + » en dessous du dernier ajoute un volume. */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "6px", marginTop: "8px" }}>
-        {volumes.map((v, vi) => (
+        {volumes.map((v) => (
           <div key={v.id} style={{ display: "flex", alignItems: "center", gap: "4px" }}>
             {volumes.length > 1 && (
               <button
@@ -209,36 +248,25 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
                 ×
               </button>
             )}
-            {vi === volumes.length - 1 && (
-              <span style={{ display: "flex", alignItems: "center", gap: "12px", marginLeft: "8px" }}>
-                <LazySelect
-                  ariaLabel="Ajouter un volume"
-                  value=""
-                  blankLabel="+ volume"
-                  onChange={(e) => e.target.value && H.addVolume(raw.id, parseFloat(e.target.value))}
-                  style={{ ...selectStyle, color: "#8792A6", borderStyle: "dashed" }}
-                  renderOptions={() =>
-                    addableCl.map((cl) => (
-                      <option key={cl} value={String(cl)}>
-                        {clLabel(cl)}
-                      </option>
-                    ))
-                  }
-                />
-                {isBeer && (
-                  <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
-                    <option value="">Service ?</option>
-                    {Object.entries(SERVING_MODE_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </span>
-            )}
           </div>
         ))}
+        {/* Rond pointillé « + » : c'est un menu (les volumes pas encore pris) habillé en rond ; en choisir un ajoute le volume et place le curseur dans son prix. */}
+        <LazySelect
+          ariaLabel="Ajouter un volume"
+          title="Ajouter un volume"
+          value=""
+          blankLabel="+"
+          hideBlank
+          onChange={(e) => e.target.value && H.addVolume(raw.id, parseFloat(e.target.value))}
+          style={{ ...addCircleStyle }}
+          renderOptions={() =>
+            addableCl.map((cl) => (
+              <option key={cl} value={String(cl)}>
+                {clLabel(cl)}
+              </option>
+            ))
+          }
+        />
       </div>
     </div>
   );
@@ -247,27 +275,25 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
 // Ligne de la base produits (colonne de gauche).
 const DirectoryRow = memo(function DirectoryRow({ d, count, active, onAdd }) {
   return (
-    <div data-dir={d.id} style={{ background: "#16273D", border: `2px solid ${active ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px" }}>
-      <ProductSummaryLines
-        drink={d}
-        trailing={
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-            {count > 0 && (
-              <span style={{ fontSize: "10.5px", color: "#8792A6" }}>
-                <span style={{ color: "#39FF66" }}>✓</span> {count > 1 ? `${count}× ` : ""}sur la carte
-              </span>
-            )}
-            <button
-              onClick={() => onAdd(d)}
-              title={`Ajouter ${d.name}`}
-              aria-label={`Ajouter ${d.name}`}
-              style={{ width: "24px", height: "24px", flexShrink: 0, background: "#39FF66", color: "#0D1B2A", border: "none", borderRadius: "6px", fontSize: "14px", fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, lineHeight: 1 }}
-            >
-              +
-            </button>
-          </div>
-        }
-      />
+    <div data-dir={d.id} style={{ display: "flex", alignItems: "center", gap: "8px", background: "#16273D", border: `2px solid ${active ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <ProductAppLines drink={d} subtypeLabel={SUBTYPE_FR[d.beverageSubtype]} />
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+        {count > 0 && (
+          <span style={{ fontSize: "10.5px", color: "#8792A6" }}>
+            <span style={{ color: "#39FF66" }}>✓</span> {count > 1 ? `${count}× ` : ""}sur la carte
+          </span>
+        )}
+        <button
+          onClick={() => onAdd(d)}
+          title={`Ajouter ${d.name}`}
+          aria-label={`Ajouter ${d.name}`}
+          style={{ width: "24px", height: "24px", flexShrink: 0, background: "#39FF66", color: "#0D1B2A", border: "none", borderRadius: "6px", fontSize: "14px", fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, lineHeight: 1 }}
+        >
+          +
+        </button>
+      </div>
     </div>
   );
 });
