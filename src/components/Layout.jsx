@@ -355,7 +355,7 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
                 ))}
               </div>
             )}
-            <NavButton item={{ key: "events", label: "BibaCal" }} current={current} onNavigate={onNavigate} />
+            <NavButton item={{ key: "events", label: "BibaCal", twoTone: true }} current={current} onNavigate={onNavigate} />
             {myCanModerate && <NavButton item={{ key: "reports", label: "Signalements" }} current={current} onNavigate={onNavigate} badge={pendingReportsCount} />}
             <NavButton item={{ key: "myActivity", label: "Mon activité" }} current={current} onNavigate={onNavigate} />
           </>
