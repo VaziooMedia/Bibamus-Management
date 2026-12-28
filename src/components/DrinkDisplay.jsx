@@ -177,7 +177,8 @@ export function ProductDetailLine({ drink, trailing }) {
 // sous-catégorie · pays (drapeau) · degré (« 6.5% ABV ») · Bio · Sans gluten —, puis le producteur sur une seconde ligne. Le degré n'est pas affiché pour les
 // produits sans alcool par définition (Softs & Eaux, Boissons chaudes sauf Hot Mix, Snacks), sauf s'il est supérieur à 0.
 // subtypeLabel : le nom de la sous-catégorie (déjà traduit), ou rien.
-export function ProductAppLines({ drink, subtypeLabel }) {
+// producerLabel : le producteur à afficher (noms des producteurs liés) ; s'il n'est pas donné, le texte « brewery » du produit.
+export function ProductAppLines({ drink, subtypeLabel, producerLabel }) {
   const size = 11;
   const country = countryBadgeItem(drink, size);
   const specifics = specificsBadgeItems(drink, size);
@@ -206,7 +207,9 @@ export function ProductAppLines({ drink, subtypeLabel }) {
           ))}
         </div>
       )}
-      {drink.brewery && <div style={{ marginTop: "3px", fontSize: "11.5px", color: COLORS.inkSoft }}>{drink.brewery}</div>}
+      {(producerLabel !== undefined ? producerLabel : drink.brewery) && (
+        <div style={{ marginTop: "3px", fontSize: "11.5px", color: COLORS.inkSoft }}>{producerLabel !== undefined ? producerLabel : drink.brewery}</div>
+      )}
     </div>
   );
 }
