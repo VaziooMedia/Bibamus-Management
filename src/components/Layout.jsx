@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient.js";
 import { TopBar } from "./TopBar.jsx";
+import { BibaName } from "./BibaName.jsx";
 import { usePendingReportsCount } from "../data/usePendingReportsCount.js";
 import { useOpenClaimsCount } from "../data/useOpenClaimsCount.js";
 import { useUnreadChatCounts } from "../data/useUnreadChatCounts.js";
@@ -27,12 +28,20 @@ const DATABASE_ITEMS = [
   { key: "officialStories", label: "Stories officielles" },
 ];
 
-// Fonctionnalités (section créée le 2026-12-23, décidée par Mehdi) : l'encodage de ce qui alimente les boutons de l'accueil de l'app, sous DataBase.
+// Fonctionnalités (section créée le 2026-12-23, décidée par Mehdi) : une entrée par bouton de l'accueil de l'app, dans l'ordre voulu par Mehdi (2026-12-28), sous DataBase.
+// `twoTone` : le nom s'écrit « Biba » en blanc et la suite du mot en vert fluo.
 // BibaCal : concerts, soirées DJ et autres événements festifs (bouton « Cal »), table `events_directory` ; l'écran s'appelait « Événements » dans DataBase, sa clé reste `events`.
 // BibaFlash : anecdotes sur les produits, marques et producteurs, envoyées en Push à tout le monde, table `flash_infos` ; réservé aux administrateurs.
+// BibaClub, BibaPlay, BibaMeet, BibaCare, BibaRound et BibaJob : écrans vides pour l'instant (page « pas encore construite »), prêts pour le jour où on travaillera dessus.
 const FEATURES_ITEMS = [
-  { key: "events", label: "BibaCal" },
-  { key: "flash", label: "BibaFlash" },
+  { key: "club", label: "BibaClub", twoTone: true },
+  { key: "events", label: "BibaCal", twoTone: true },
+  { key: "play", label: "BibaPlay", twoTone: true },
+  { key: "meet", label: "BibaMeet", twoTone: true },
+  { key: "care", label: "BibaCare", twoTone: true },
+  { key: "flash", label: "BibaFlash", twoTone: true },
+  { key: "round", label: "BibaRound", twoTone: true },
+  { key: "job", label: "BibaJob", twoTone: true },
 ];
 
 const BUSINESS_ITEMS = [
@@ -163,7 +172,7 @@ function NavButton({ item, current, onNavigate, indent, badge }) {
       >
         {indent ? "–" : ""}
       </span>
-      {item.label}
+      {item.twoTone ? <BibaName name={item.label} /> : item.label}
       {!!badge && (
         <span
           style={{
@@ -346,7 +355,7 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
                 ))}
               </div>
             )}
-            <NavButton item={{ key: "events", label: "BibaCal" }} current={current} onNavigate={onNavigate} />
+            <NavButton item={{ key: "events", label: "BibaCal", twoTone: true }} current={current} onNavigate={onNavigate} />
             {myCanModerate && <NavButton item={{ key: "reports", label: "Signalements" }} current={current} onNavigate={onNavigate} badge={pendingReportsCount} />}
             <NavButton item={{ key: "myActivity", label: "Mon activité" }} current={current} onNavigate={onNavigate} />
           </>
