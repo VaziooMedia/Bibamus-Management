@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient.js";
 
-/* ---------------- BOUTONS DE L'ACCUEIL (BibaClub, BibaCal, BibaPlay, BibaMeet, BibaCare, BibaFlash) ----------------
+/* ---------------- BOUTONS DE L'ACCUEIL (BibaClub, BibaCal, BibaPlay, BibaMeet, BibaCare, BibaFlash, BibaRound, BibaJob) ----------------
    Table `home_tiles` (voir docs/DATABASE.md de bibamus-web, « Boutons de l'accueil ») : une ligne par bouton. Lecture : tout compte connecté
    (l'app l'utilise pour dessiner l'accueil) ; modification : rôles admin et super_admin seulement (règle `home_tiles_admin_update`).
    Chaque ligne règle l'état du bouton (`status`), sa place dans la grille de l'accueil (`sort_order`, 1 = en haut à gauche ; changé par glisser-déposer dans la page) et son sous-titre
@@ -16,6 +16,10 @@ export const HOME_TILES = [
   { key: "meet", name: "Meet", subtitle: "Découvrir et rencontrer des Bibax", hasScreen: true, fallback: "soon" },
   { key: "care", name: "Care", subtitle: "Suivi santé", hasScreen: false, fallback: "soon" },
   { key: "flash", name: "Flash", subtitle: "Infos et anecdotes en bref", hasScreen: true, fallback: "soon" },
+  // BibaRound et BibaJob : prévus, pas encore construits (ni écran ni bouton dans l'app, qui ignore leurs lignes). Ils sont déjà dans cette liste pour que leur état, leur
+  // place et leur sous-titre soient prêts le jour où on travaille dessus. Pas de sous-titre d'origine (à écrire plus tard) ; masqués tant que la table ne dit rien.
+  { key: "round", name: "Round", subtitle: "", hasScreen: false, fallback: "hidden" },
+  { key: "job", name: "Job", subtitle: "", hasScreen: false, fallback: "hidden" },
 ];
 
 export const HOME_TILE_STATUSES = [
@@ -24,7 +28,7 @@ export const HOME_TILE_STATUSES = [
   { value: "hidden", label: "Masqué", help: "N'apparaît pas sur l'accueil.", color: "#8792A6" },
 ];
 
-// Les six boutons : { [tile_key]: { tile_key, status, updated_at } } ou { error }.
+// Les huit boutons : { [tile_key]: { tile_key, status, updated_at } } ou { error }.
 export async function loadHomeTiles() {
   const { data, error } = await supabase.from("home_tiles").select("*");
   if (error) {
@@ -55,7 +59,7 @@ export async function saveHomeTile(tileKey, status) {
 // Nombre de caractères permis dans un sous-titre (au-delà, la tuile de l'app prendrait trop de lignes) ; même limite dans la base et dans l'app.
 export const HOME_TILE_SUBTITLE_MAX = 50;
 
-// Ordre des six boutons selon `sort_order` (entier positif) ; à égalité, ou sans valeur, l'ordre d'origine de HOME_TILES. Même règle que l'app.
+// Ordre des huit boutons selon `sort_order` (entier positif) ; à égalité, ou sans valeur, l'ordre d'origine de HOME_TILES. Même règle que l'app.
 export function orderedTileKeys(tiles) {
   const defaults = HOME_TILES.map((t) => t.key);
   const rank = (k) => {
@@ -88,8 +92,8 @@ export async function saveHomeTileSubtitle(tileKey, subtitle) {
   return { tile: data };
 }
 
-// Enregistre un nouvel ordre des six boutons (`newKeys` : les six clés dans l'ordre voulu, de la première place à la dernière). Les places sont renumérotées de
-// 1 à 6 ; seules les lignes dont la place change sont écrites (de deux à six). Renvoie { tiles: [lignes modifiées] } ou { error, partial } (`partial` vrai si
+// Enregistre un nouvel ordre des huit boutons (`newKeys` : les huit clés dans l'ordre voulu, de la première place à la dernière). Les places sont renumérotées de
+// 1 à 8 ; seules les lignes dont la place change sont écrites (de deux à huit). Renvoie { tiles: [lignes modifiées] } ou { error, partial } (`partial` vrai si
 // au moins une écriture est passée alors qu'une autre a échoué : l'appelant relit alors la table pour afficher l'état réel).
 export async function reorderHomeTiles(tiles, newKeys) {
   const valid = Array.isArray(newKeys) && newKeys.length === HOME_TILES.length && HOME_TILES.every((t) => newKeys.includes(t.key));
