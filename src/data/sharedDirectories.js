@@ -704,6 +704,29 @@ export async function loadAuditLog(filters = {}) {
   return data;
 }
 
+// Le journal de la purge nocturne des événements privés (script SQL 38) : une ligne par nuit, de la plus récente à la plus ancienne.
+// Rend { rows } quand tout va bien ; { forbidden: true } si le compte n'est pas de la modération (le bloc n'est alors pas affiché) ;
+// { missing: true } si le script 38 n'est pas encore lancé ; { failed: true } pour toute autre erreur.
+export async function loadPrivateEventPurgeLog(limit = 14) {
+  const { data, error } = await supabase.rpc("get_private_event_purge_log", { p_limit: limit });
+  if (error) {
+    if (error.code === "42501") return { forbidden: true };
+    if (error.code === "PGRST202" || error.code === "42883") return { missing: true };
+    console.error("loadPrivateEventPurgeLog:", error);
+    return { failed: true };
+  }
+  return {
+    rows: (data || []).map((r) => ({
+      id: r.o_id,
+      runAt: r.o_run_at,
+      eventsDeleted: r.o_events_deleted,
+      notificationsDeleted: r.o_notifications_deleted,
+      filesDeleted: r.o_files_deleted,
+      filesFailed: r.o_files_failed,
+    })),
+  };
+}
+
 export async function loadMyActivity() {
   const { data, error } = await supabase.rpc("my_audit_activity");
   if (error) {
