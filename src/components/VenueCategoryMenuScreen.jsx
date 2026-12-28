@@ -173,6 +173,8 @@ const addCircleStyle = {
   textAlignLast: "center",
   cursor: "pointer",
 };
+// Bande des boutons (▲ ▼ × et repli) à droite de chaque bloc de la carte : une couleur différente et une fine barre la séparent du contenu.
+const STRIP_BG = "#0F1C2E";
 const iconBtn = { background: "none", border: "none", color: "#8792A6", fontSize: "11px", cursor: "pointer", padding: "2px 4px", lineHeight: 1 };
 
 // Boutons d'action de la colonne « Carte du lieu » (copier une carte, PDF de la carte).
@@ -241,8 +243,10 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
       // Maintenir le clic (ou le doigt) sur le bloc, puis glisser : réordonne les produits de la catégorie. Sans effet sur les champs, menus et boutons.
       onPointerDown={canMove && !(isFirst && isLast) ? (e) => H.rowDown(e, raw.id) : undefined}
       onDragStart={(e) => e.preventDefault()}
-      style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px", transition: "border-color 0.6s", cursor: canMove && !(isFirst && isLast) ? "grab" : undefined }}
+      style={{ background: "#16273D", border: `2px solid ${flash ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: 0, display: "flex", alignItems: "stretch", transition: "border-color 0.6s", cursor: canMove && !(isFirst && isLast) ? "grab" : undefined }}
     >
+      {/* Colonne du contenu (infos, résumé ou service et volumes) ; les boutons sont dans la bande de droite, de la hauteur du bloc. */}
+      <div style={{ flex: 1, minWidth: 0, padding: "8px 10px" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
         <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
           <ProductRound photoUrl={master?.mainPhotoUrl} emoji={master?.avatarEmoji} />
@@ -278,35 +282,6 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
             </div>
           </div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", flexShrink: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0px" }}>
-          {canMove && (
-            <>
-              <button tabIndex={-1} onClick={() => H.move(raw.id, "up")} disabled={isFirst} title="Monter" style={{ ...iconBtn, opacity: isFirst ? 0.3 : 1, cursor: isFirst ? "default" : "pointer" }}>
-                ▲
-              </button>
-              <button tabIndex={-1} onClick={() => H.move(raw.id, "down")} disabled={isLast} title="Descendre" style={{ ...iconBtn, opacity: isLast ? 0.3 : 1, cursor: isLast ? "default" : "pointer" }}>
-                ▼
-              </button>
-            </>
-          )}
-          <button
-            tabIndex={-1}
-            onClick={() => {
-              if (window.confirm(`Retirer « ${resolved.name} » de la carte ?`)) H.remove(raw.id);
-            }}
-            title="Retirer de la carte"
-            aria-label={`Retirer ${resolved.name} de la carte`}
-            style={{ ...iconBtn, color: "#FF3B4E", fontSize: "15px", padding: "0 4px" }}
-          >
-            ×
-          </button>
-        </div>
-        {/* Sous les boutons de tri et de suppression : replie / déplie ce bloc. */}
-        <button tabIndex={-1} onClick={() => H.toggleFold(raw.id)} aria-expanded={!folded} aria-label={`${folded ? "Déplier" : "Replier"} ${resolved.name}`} title={folded ? "Déplier" : "Replier"} style={foldCircle(24)}>
-          {folded ? "▸" : "▾"}
-        </button>
-        </div>
       </div>
       {/* Le type de service au-dessus du premier volume : un menu pour les bières & cidres, un simple texte (non modifiable ici) pour les autres catégories. */}
       {/* Une barre fine sous le producteur sépare l'en-tête du produit de ses réglages (service, volumes et prix). */}
@@ -371,6 +346,36 @@ const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLas
         </button>
       </div>
       )}
+      </div>
+      <div data-carte-controls style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", padding: "8px 8px", background: STRIP_BG, borderLeft: "1px solid #28405C", borderRadius: "0 6px 6px 0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0px" }}>
+          {canMove && (
+            <>
+              <button tabIndex={-1} onClick={() => H.move(raw.id, "up")} disabled={isFirst} title="Monter" style={{ ...iconBtn, opacity: isFirst ? 0.3 : 1, cursor: isFirst ? "default" : "pointer" }}>
+                ▲
+              </button>
+              <button tabIndex={-1} onClick={() => H.move(raw.id, "down")} disabled={isLast} title="Descendre" style={{ ...iconBtn, opacity: isLast ? 0.3 : 1, cursor: isLast ? "default" : "pointer" }}>
+                ▼
+              </button>
+            </>
+          )}
+          <button
+            tabIndex={-1}
+            onClick={() => {
+              if (window.confirm(`Retirer « ${resolved.name} » de la carte ?`)) H.remove(raw.id);
+            }}
+            title="Retirer de la carte"
+            aria-label={`Retirer ${resolved.name} de la carte`}
+            style={{ ...iconBtn, color: "#FF3B4E", fontSize: "15px", padding: "0 4px" }}
+          >
+            ×
+          </button>
+        </div>
+        {/* Sous les boutons de tri et de suppression : replie / déplie ce bloc. */}
+        <button tabIndex={-1} onClick={() => H.toggleFold(raw.id)} aria-expanded={!folded} aria-label={`${folded ? "Déplier" : "Replier"} ${resolved.name}`} title={folded ? "Déplier" : "Replier"} style={foldCircle(24)}>
+          {folded ? "▸" : "▾"}
+        </button>
+        </div>
     </div>
   );
 });
