@@ -173,8 +173,9 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
           </button>
         </div>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 12px", marginTop: "8px" }}>
-        {volumes.map((v) => (
+      {/* Un volume par ligne, les uns sous les autres ; « + volume » et le type de service suivent le dernier volume. */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "6px", marginTop: "8px" }}>
+        {volumes.map((v, vi) => (
           <div key={v.id} style={{ display: "flex", alignItems: "center", gap: "4px" }}>
             {volumes.length > 1 && (
               <button
@@ -190,7 +191,7 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
               currentLabel={clLabel(v.cl)}
               blankLabel="—"
               onChange={(e) => H.volumeField(raw.id, v.id, { cl: e.target.value ? parseFloat(e.target.value) : null })}
-              style={selectStyle}
+              style={{ ...selectStyle, minWidth: "76px" }}
               renderOptions={() =>
                 // Un volume absent de la liste (ex. 27,5 ou 37,5 cl, repris de la fiche) reste affiché au lieu de retomber sur « — ».
                 [...DRINK_VOLUMES_CL, ...(v.cl && !DRINK_VOLUMES_CL.includes(v.cl) ? [v.cl] : [])]
@@ -208,32 +209,36 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
                 ×
               </button>
             )}
+            {vi === volumes.length - 1 && (
+              <span style={{ display: "flex", alignItems: "center", gap: "12px", marginLeft: "8px" }}>
+                <LazySelect
+                  ariaLabel="Ajouter un volume"
+                  value=""
+                  blankLabel="+ volume"
+                  onChange={(e) => e.target.value && H.addVolume(raw.id, parseFloat(e.target.value))}
+                  style={{ ...selectStyle, color: "#8792A6", borderStyle: "dashed" }}
+                  renderOptions={() =>
+                    addableCl.map((cl) => (
+                      <option key={cl} value={String(cl)}>
+                        {clLabel(cl)}
+                      </option>
+                    ))
+                  }
+                />
+                {isBeer && (
+                  <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
+                    <option value="">Service ?</option>
+                    {Object.entries(SERVING_MODE_LABELS).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </span>
+            )}
           </div>
         ))}
-        <LazySelect
-          ariaLabel="Ajouter un volume"
-          value=""
-          blankLabel="+ volume"
-          onChange={(e) => e.target.value && H.addVolume(raw.id, parseFloat(e.target.value))}
-          style={{ ...selectStyle, color: "#8792A6", borderStyle: "dashed" }}
-          renderOptions={() =>
-            addableCl.map((cl) => (
-              <option key={cl} value={String(cl)}>
-                {clLabel(cl)}
-              </option>
-            ))
-          }
-        />
-        {isBeer && (
-          <select tabIndex={-1} aria-label="Type de service" value={raw.servingMode || ""} onChange={(e) => H.servingMode(raw.id, e.target.value)} style={selectStyle}>
-            <option value="">Service ?</option>
-            {Object.entries(SERVING_MODE_LABELS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
       </div>
     </div>
   );
