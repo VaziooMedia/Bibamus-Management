@@ -96,13 +96,12 @@ function PriceInput({ value, volumeId, toAdapt, onChange, onEnter }) {
 }
 
 const selectStyle = { padding: "5px 6px", borderRadius: "6px", border: "2px solid #28405C", fontSize: "12px", background: "#0D1B2A", color: "#F2F2E8" };
-// Rond pointillé « + » (ajout d'un volume) : un menu sans flèche, de la taille d'un rond, calé sous les points « par défaut » des volumes.
+// Rond pointillé « + » (ajout d'un volume) : un menu sans flèche, de la taille d'un rond, calé sous les croix de suppression des volumes.
 const addCircleStyle = {
   appearance: "none",
   WebkitAppearance: "none",
   width: "20px",
   height: "20px",
-  marginLeft: "-3px",
   padding: 0,
   borderRadius: "50%",
   border: "2px dashed #8792A6",
@@ -212,10 +211,11 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
       ) : (
         raw.servingMode && <div style={{ marginTop: "6px", fontSize: "11.5px", color: "#8792A6" }}>{SERVING_MODE_LABELS[raw.servingMode]}</div>
       )}
-      {/* Un volume par ligne, les uns sous les autres ; le rond pointillé « + » en dessous du dernier ajoute un volume. */}
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "6px", marginTop: "8px" }}>
+      {/* Un volume par ligne, les uns sous les autres, en colonnes alignées (point, volume, prix, croix) ; le rond pointillé « + » est sous la croix du dernier volume
+          (dans la même colonne) : il ajoute un volume. */}
+      <div style={{ display: "grid", gridTemplateColumns: volumes.length > 1 ? "auto auto auto auto" : "auto auto auto", justifyContent: "start", alignItems: "center", gap: "6px 4px", marginTop: "8px" }}>
         {volumes.map((v) => (
-          <div key={v.id} style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+          <React.Fragment key={v.id}>
             {volumes.length > 1 && (
               <button
                 tabIndex={-1}
@@ -244,11 +244,11 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
             />
             <PriceInput value={v.price} volumeId={v.id} toAdapt={adaptSet.has(v.id)} onChange={(price) => H.volumeField(raw.id, v.id, { price })} onEnter={H.priceEnter} />
             {volumes.length > 1 && (
-              <button tabIndex={-1} onClick={() => H.removeVolume(raw.id, v.id)} title="Retirer ce volume" aria-label="Retirer ce volume" style={{ ...iconBtn, color: "#FF3B4E", fontSize: "14px", padding: "0 2px" }}>
+              <button tabIndex={-1} onClick={() => H.removeVolume(raw.id, v.id)} title="Retirer ce volume" aria-label="Retirer ce volume" style={{ ...iconBtn, color: "#FF3B4E", fontSize: "14px", padding: "0 2px", justifySelf: "center" }}>
                 ×
               </button>
             )}
-          </div>
+          </React.Fragment>
         ))}
         {/* Rond pointillé « + » : c'est un menu (les volumes pas encore pris) habillé en rond ; en choisir un ajoute le volume et place le curseur dans son prix. */}
         <LazySelect
@@ -258,7 +258,7 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
           blankLabel="+"
           hideBlank
           onChange={(e) => e.target.value && H.addVolume(raw.id, parseFloat(e.target.value))}
-          style={{ ...addCircleStyle }}
+          style={{ ...addCircleStyle, gridRow: volumes.length + 1, gridColumn: volumes.length > 1 ? 4 : 3, justifySelf: "center" }}
           renderOptions={() =>
             addableCl.map((cl) => (
               <option key={cl} value={String(cl)}>
