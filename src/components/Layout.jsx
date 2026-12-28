@@ -56,27 +56,79 @@ const SYSTEM_ITEMS = [
   { key: "admins", label: "Administrateurs" },
 ];
 
-// En-tête de section cliquable — replie/déplie ses propres items indépendamment des autres
-// sections, tout déplié par défaut (même principe que les lignes de blocs de comptage).
-function SectionHeader({ title, expanded, onToggle }) {
+// Sections du menu de la Gestion (comptes admin / super admin) : clés des réglages « ouverture automatique ».
+const SECTION_KEYS = ["database", "features", "business", "system", "analytics", "communication"];
+
+// Réglage « ouverture automatique » de chaque section : ON = la section est dépliée à l'ouverture de la Gestion, OFF = elle est repliée.
+// Mémorisé dans ce navigateur, par compte (localStorage) ; tout est ON par défaut.
+const sectionsAutoKey = (userId) => `bibamus-admin-sections-auto:${userId || "anon"}`;
+function readSectionsAuto(userId) {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(sectionsAutoKey(userId)) || "{}") || {};
+  } catch {
+    // localStorage indisponible ou valeur corrompue : on retombe sur le défaut (tout déplié).
+  }
+  return SECTION_KEYS.reduce((acc, k) => ({ ...acc, [k]: saved[k] !== false }), {});
+}
+
+// En-tête de section : le titre cliquable replie/déplie ses propres items indépendamment des autres sections ;
+// le petit interrupteur à droite règle si la section est dépliée (ON) ou repliée (OFF) automatiquement à l'ouverture de la Gestion.
+function SectionHeader({ title, expanded, onToggle, auto, onToggleAuto }) {
   return (
-    <button
-      onClick={onToggle}
-      style={{
-        width: "100%",
-        display: "flex",
-        alignItems: "center",
-        gap: "6px",
-        background: "none",
-        border: "none",
-        cursor: "pointer",
-        padding: "16px 20px 6px 20px",
-        textAlign: "left",
-      }}
-    >
-      <span style={{ fontSize: "9px", color: "#8792A6", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>▸</span>
-      <span style={{ fontSize: "10px", fontWeight: 800, color: "#8792A6", letterSpacing: "1px", textTransform: "uppercase" }}>{title}</span>
-    </button>
+    <div style={{ display: "flex", alignItems: "flex-end", paddingRight: "20px" }}>
+      <button
+        onClick={onToggle}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: "6px",
+          background: "none",
+          border: "none",
+          cursor: "pointer",
+          padding: "16px 0 6px 20px",
+          textAlign: "left",
+        }}
+      >
+        <span style={{ fontSize: "9px", color: "#8792A6", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>▸</span>
+        <span style={{ fontSize: "10px", fontWeight: 800, color: "#8792A6", letterSpacing: "1px", textTransform: "uppercase" }}>{title}</span>
+      </button>
+      <button
+        role="switch"
+        aria-checked={auto}
+        aria-label={`${title} : ${auto ? "dépliée" : "repliée"} automatiquement`}
+        title={auto ? "Déroulée automatiquement à l'ouverture" : "Fermée automatiquement à l'ouverture"}
+        onClick={onToggleAuto}
+        style={{
+          flexShrink: 0,
+          width: "24px",
+          height: "13px",
+          marginBottom: "5px",
+          padding: 0,
+          border: "none",
+          borderRadius: "7px",
+          background: auto ? "#39FF66" : "#28405C",
+          cursor: "pointer",
+          position: "relative",
+          transition: "background 0.15s",
+        }}
+      >
+        <span
+          style={{
+            position: "absolute",
+            top: "2px",
+            left: auto ? "13px" : "2px",
+            width: "9px",
+            height: "9px",
+            borderRadius: "50%",
+            background: auto ? "#0F1C2E" : "#8792A6",
+            transition: "left 0.15s",
+          }}
+        />
+      </button>
+    </div>
   );
 }
 
@@ -203,12 +255,29 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
   const databaseBadge = (item) =>
     ({ venues: newItemsCounts.venues, drinks: newItemsCounts.drinks, brands: newItemsCounts.brands, breweries: newItemsCounts.breweries, shops: newItemsCounts.shops, reports: pendingReportsCount }[item.key]);
 
-  const [communicationOpen, setCommunicationOpen] = useState(true);
-  const [databaseSectionOpen, setDatabaseSectionOpen] = useState(true);
-  const [featuresOpen, setFeaturesOpen] = useState(true);
-  const [businessSectionOpen, setBusinessSectionOpen] = useState(true);
-  const [analyticsOpen, setAnalyticsOpen] = useState(true);
-  const [systemOpen, setSystemOpen] = useState(true);
+  // Sections du menu : `sectionsAuto` = réglage ON/OFF mémorisé (interrupteur), `sectionsOpen` = état déplié/replié du moment (la flèche le change, sans toucher au réglage).
+  const [sectionsAuto, setSectionsAuto] = useState(() => readSectionsAuto(myUserId));
+  const [sectionsOpen, setSectionsOpen] = useState(() => readSectionsAuto(myUserId));
+  const lastUserIdRef = useRef(myUserId);
+  useEffect(() => {
+    if (lastUserIdRef.current === myUserId) return;
+    lastUserIdRef.current = myUserId;
+    const auto = readSectionsAuto(myUserId);
+    setSectionsAuto(auto);
+    setSectionsOpen(auto);
+  }, [myUserId]);
+  const toggleSectionOpen = (key) => setSectionsOpen((o) => ({ ...o, [key]: !o[key] }));
+  const toggleSectionAuto = (key) =>
+    setSectionsAuto((a) => {
+      const next = { ...a, [key]: !a[key] };
+      try {
+        localStorage.setItem(sectionsAutoKey(myUserId), JSON.stringify(next));
+      } catch {
+        // localStorage indisponible : le réglage vaut pour cette session seulement.
+      }
+      return next;
+    });
+  const sectionProps = (key) => ({ expanded: sectionsOpen[key], onToggle: () => toggleSectionOpen(key), auto: sectionsAuto[key], onToggleAuto: () => toggleSectionAuto(key) });
 
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
@@ -285,29 +354,29 @@ export function Layout({ current, onNavigate, onLogout, myRole, myCanModerate, m
           <>
             <NavButton item={{ key: "dashboard", label: "Tableau de bord" }} current={current} onNavigate={onNavigate} />
 
-            <SectionHeader title="DataBase" expanded={databaseSectionOpen} onToggle={() => setDatabaseSectionOpen((o) => !o)} />
-            {databaseSectionOpen &&
+            <SectionHeader title="DataBase" {...sectionProps("database")} />
+            {sectionsOpen.database &&
               DATABASE_ITEMS.map((item) => (
                 <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} badge={databaseBadge(item)} />
               ))}
 
-            <SectionHeader title="Fonctionnalités" expanded={featuresOpen} onToggle={() => setFeaturesOpen((o) => !o)} />
-            {featuresOpen && FEATURES_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
+            <SectionHeader title="Fonctionnalités" {...sectionProps("features")} />
+            {sectionsOpen.features && FEATURES_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
 
-            <SectionHeader title="Business" expanded={businessSectionOpen} onToggle={() => setBusinessSectionOpen((o) => !o)} />
-            {businessSectionOpen &&
+            <SectionHeader title="Business" {...sectionProps("business")} />
+            {sectionsOpen.business &&
               BUSINESS_ITEMS.map((item) => (
                 <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} badge={item.key === "claims" ? openClaimsCount : undefined} />
               ))}
 
-            <SectionHeader title="Système" expanded={systemOpen} onToggle={() => setSystemOpen((o) => !o)} />
-            {systemOpen && SYSTEM_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
+            <SectionHeader title="Système" {...sectionProps("system")} />
+            {sectionsOpen.system && SYSTEM_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
 
-            <SectionHeader title="Analytics" expanded={analyticsOpen} onToggle={() => setAnalyticsOpen((o) => !o)} />
-            {analyticsOpen && ANALYTICS_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
+            <SectionHeader title="Analytics" {...sectionProps("analytics")} />
+            {sectionsOpen.analytics && ANALYTICS_ITEMS.map((item) => <NavButton key={item.key} item={item} current={current} onNavigate={onNavigate} />)}
 
-            <SectionHeader title="Communication" expanded={communicationOpen} onToggle={() => setCommunicationOpen((o) => !o)} />
-            {communicationOpen &&
+            <SectionHeader title="Communication" {...sectionProps("communication")} />
+            {sectionsOpen.communication &&
               COMMUNICATION_ITEMS.map((item) => {
                 const badge =
                   item.key === "notifications"
