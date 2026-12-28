@@ -18,3 +18,10 @@ export function normalizeVolumes(raw) {
   if (raw.volumes) return raw.volumes;
   return [{ id: raw.id, cl: raw.volumeCl ?? null, price: raw.price ?? 0, isDefault: true }];
 }
+
+// Le producteur d'un produit tel qu'on l'affiche : les noms des producteurs liés (`producerIds`, dans l'ordre choisi sur la fiche), sinon le texte « brewery »
+// (que la plateforme n'écrit pas toujours : un produit lié à son producteur peut ne pas avoir ce texte). `producersById` : Map identifiant → nom.
+export function producerLabelOf(drink, producersById) {
+  const names = (drink?.producerIds || []).map((id) => producersById?.get(id)).filter(Boolean);
+  return names.length > 0 ? names.join(", ") : drink?.brewery || "";
+}

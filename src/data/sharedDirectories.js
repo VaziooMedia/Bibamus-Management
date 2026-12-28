@@ -1484,6 +1484,29 @@ export async function loadBreweriesForSelect() {
   return data;
 }
 
+// Tous les producteurs (identifiant + nom), par tranches de 1 000 : un produit se relie à ses producteurs par `producer_ids`, et la plateforme n'écrit pas toujours
+// leur nom dans le texte « brewery » du produit. Sert à afficher le producteur d'un produit (éditeur de carte).
+export async function loadBreweryNames() {
+  const rows = [];
+  let total = Infinity;
+  for (let page = 0; rows.length < total && page < DIRECTORY_MAX_PAGES; page++) {
+    const { data, count, error } = await supabase
+      .from("breweries_directory")
+      .select("id, name", { count: "exact" })
+      .order("name")
+      .order("id")
+      .range(rows.length, rows.length + DIRECTORY_PAGE_SIZE - 1);
+    if (error) {
+      console.error("loadBreweryNames:", error);
+      return [];
+    }
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (typeof count === "number") total = count;
+  }
+  return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
 export async function uploadDrinkMainPhoto(drinkId, file) {
   const blob = await resizeImageTo(file, 800, 800);
   const imageBase64 = await blobToBase64(blob);

@@ -8,13 +8,13 @@
 // ============================================================
 import React, { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
 import { COLORS, MENU_CATEGORIES, DRINK_VOLUMES_CL, SERVING_MODE_LABELS, BEER_TYPES } from "../constants.js";
-import { updatePublicVenue, uploadVenueMenuPdf, MENU_PDF_MAX_MB, MENU_PDF_MAX_BYTES } from "../data/sharedDirectories.js";
+import { updatePublicVenue, uploadVenueMenuPdf, loadBreweryNames, MENU_PDF_MAX_MB, MENU_PDF_MAX_BYTES } from "../data/sharedDirectories.js";
 import { ProductAppLines } from "./DrinkDisplay.jsx";
 import { NavIcon } from "./icons.jsx";
 import { BEER_CIDER_SUBTYPES, WINE_SUBTYPES, SPIRIT_SUBTYPES, SOFT_SUBTYPES, HOT_SUBTYPES, COCKTAIL_SUBTYPES, SNACK_SUBTYPES } from "./DrinkDetailPanel.jsx";
 import { resolveMenuItem, nextId, normalizeForSearch } from "../utils.js";
 import { VenueMenuCopyDialog } from "./VenueMenuCopyDialog.jsx";
-import { isGhostEntry, entryCategoryOf, normalizeVolumes } from "./venueMenuHelpers.js";
+import { isGhostEntry, entryCategoryOf, normalizeVolumes, producerLabelOf } from "./venueMenuHelpers.js";
 import { startRowHold } from "./rowDrag.js";
 
 // Réexporté : la fiche du lieu s'en sert pour compter les produits par catégorie.
@@ -163,7 +163,7 @@ const ProductRound = memo(function ProductRound({ photoUrl, emoji }) {
 });
 
 // Ligne d'un produit de la carte : volumes (cl + prix) toujours visibles sur la ligne, pas de dépliage.
-const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove, adaptSet, flash, H }) {
+const CarteRow = memo(function CarteRow({ raw, master, producers, isFirst, isLast, canMove, adaptSet, flash, H }) {
   const resolved = useMemo(() => resolveMenuItem(raw, master ? [master] : EMPTY_ARRAY), [raw, master]);
   const isBeer = BEER_TYPES.includes(resolved.type);
   // Le produit tel qu'il s'affiche : la sous-catégorie vient de la fiche de la base produits.
@@ -205,7 +205,7 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
         <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
           <ProductRound photoUrl={master?.mainPhotoUrl} emoji={master?.avatarEmoji} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} />
+            <ProductAppLines drink={shownDrink} subtypeLabel={SUBTYPE_FR[shownDrink.beverageSubtype]} producerLabel={master ? producerLabelOf(master, producers) : shownDrink.brewery || ""} />
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0px", flexShrink: 0 }}>
@@ -309,13 +309,13 @@ const CarteRow = memo(function CarteRow({ raw, master, isFirst, isLast, canMove,
 });
 
 // Ligne de la base produits (colonne de gauche).
-const DirectoryRow = memo(function DirectoryRow({ d, count, active, onAdd }) {
+const DirectoryRow = memo(function DirectoryRow({ d, producers, count, active, onAdd }) {
   return (
     <div data-dir={d.id} style={{ display: "flex", alignItems: "center", gap: "8px", background: "#16273D", border: `2px solid ${active ? "#39FF66" : "#28405C"}`, borderRadius: "8px", padding: "8px 10px" }}>
       <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
         <ProductRound photoUrl={d.mainPhotoUrl} emoji={d.avatarEmoji} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <ProductAppLines drink={d} subtypeLabel={SUBTYPE_FR[d.beverageSubtype]} />
+          <ProductAppLines drink={d} subtypeLabel={SUBTYPE_FR[d.beverageSubtype]} producerLabel={producerLabelOf(d, producers)} />
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
@@ -390,7 +390,19 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
   const [pdfUrl, setPdfUrl] = useState(venue.menuPdfUrl || null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState("");
+  // Producteurs (identifiant → nom) : le produit s'y relie par `producer_ids` ; chargés une fois à l'ouverture.
+  const [producers, setProducers] = useState(null);
   const [wide, setWide] = useState(() => typeof window === "undefined" || window.innerWidth >= 960);
+
+  useEffect(() => {
+    let alive = true;
+    loadBreweryNames().then((rows) => {
+      if (alive) setProducers(new Map(rows.map((r) => [r.id, r.name])));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const searchRef = useRef(null);
   const leftListRef = useRef(null);
@@ -569,11 +581,11 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
     if (isCleanup) return EMPTY_ARRAY;
     return directory
       .filter((d) => d.type === category)
-      .map((d) => ({ d, n: normalizeForSearch(d.name), b: normalizeForSearch(d.brewery) }))
+      .map((d) => ({ d, n: normalizeForSearch(d.name), b: normalizeForSearch(`${producerLabelOf(d, producers)} ${d.brewery || ""}`) }))
       .sort((x, y) => collator.compare(x.d.name, y.d.name));
-  }, [directory, category, isCleanup]);
+  }, [directory, category, isCleanup, producers]);
 
-  // Recherche : tous les mots doivent se retrouver dans le nom ou la brasserie. Ordre : nom qui commence par la saisie, puis un mot du nom
+  // Recherche : tous les mots doivent se retrouver dans le nom ou le producteur. Ordre : nom qui commence par la saisie, puis un mot du nom
   // qui commence par la saisie, puis nom qui la contient, puis le reste (brasserie, mots séparés) ; alphabétique à égalité.
   const results = useMemo(() => {
     const q = normalizeForSearch(query.trim());
@@ -880,7 +892,7 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
         )}
         {currentEntries.map(({ raw, master }, idx) => {
           const adapt = normalizeVolumes(raw).some((v) => priceToAdapt.has(v.id)) ? priceToAdapt : EMPTY_SET;
-          return <CarteRow key={raw.id} raw={raw} master={master} isFirst={idx === 0} isLast={idx === currentEntries.length - 1} canMove={!isCleanup} adaptSet={adapt} flash={flashId === raw.id} H={H} />;
+          return <CarteRow key={raw.id} raw={raw} master={master} producers={producers} isFirst={idx === 0} isLast={idx === currentEntries.length - 1} canMove={!isCleanup} adaptSet={adapt} flash={flashId === raw.id} H={H} />;
         })}
       </div>
     </div>
@@ -919,7 +931,7 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
           <p style={{ fontSize: "12.5px", color: "#8792A6", fontStyle: "italic", margin: 0 }}>{directory.length > 0 ? "Aucun résultat." : "La base produits est vide pour l'instant."}</p>
         )}
         {visible.map((d) => (
-          <DirectoryRow key={d.id} d={d} count={countMap.get(d.id) || 0} active={d.id === activeId} onAdd={addProduct} />
+          <DirectoryRow key={d.id} d={d} producers={producers} count={countMap.get(d.id) || 0} active={d.id === activeId} onAdd={addProduct} />
         ))}
         {hasMore && (
           <div ref={sentinelRef} style={{ textAlign: "center", padding: "6px 0" }}>
