@@ -16,9 +16,10 @@ export const HOME_TILES = [
   { key: "meet", name: "Meet", subtitle: "Découvrir et rencontrer des Bibax", hasScreen: true, fallback: "soon" },
   { key: "care", name: "Care", subtitle: "Suivi santé", hasScreen: false, fallback: "soon" },
   { key: "flash", name: "Flash", subtitle: "Infos et anecdotes en bref", hasScreen: true, fallback: "soon" },
-  // BibaRound et BibaJob : prévus, pas encore construits (ni écran ni bouton dans l'app, qui ignore leurs lignes). Ils sont déjà dans cette liste pour que leur état, leur
-  // place et leur sous-titre soient prêts le jour où on travaille dessus. Pas de sous-titre d'origine (à écrire plus tard) ; masqués tant que la table ne dit rien.
-  { key: "round", name: "Round", subtitle: "", hasScreen: false, fallback: "hidden" },
+  // BibaRound : l'écran existe dans l'app depuis le 2026-12-28 (prise de commande rapide d'une tournée), il peut donc être réglé sur « Actif » ; masqué tant que la table ne dit rien.
+  // BibaJob : prévu, pas encore construit (ni écran ni bouton dans l'app, qui ignore sa ligne). Il est déjà dans cette liste pour que son état, sa place et son sous-titre
+  // soient prêts le jour où on travaille dessus. Pas de sous-titre d'origine (à écrire plus tard) ; masqué tant que la table ne dit rien.
+  { key: "round", name: "Round", subtitle: "Commande rapide d'une tournée", hasScreen: true, fallback: "hidden" },
   { key: "job", name: "Job", subtitle: "", hasScreen: false, fallback: "hidden" },
 ];
 
