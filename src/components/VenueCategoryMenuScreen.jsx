@@ -1002,7 +1002,10 @@ export function VenueCategoryMenuScreen({ venue, category: initialCategory, drin
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px 16px", marginBottom: "12px" }}>
           <h2 style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "20px", margin: 0, display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
             <span style={{ width: "4px", height: "18px", background: "#39FF66", borderRadius: "2px", display: "inline-block", flexShrink: 0 }} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Carte · {venue.name}</span>
+            <span style={{ whiteSpace: "nowrap", flexShrink: 0 }}>Carte</span>
+            {/* Gros point vert fluo entre « Carte » et le nom du lieu (le nom se raccourcit par « … » si la place manque). */}
+            <span aria-hidden="true" data-title-dot style={{ width: "10px", height: "10px", borderRadius: "50%", background: "#39FF66", display: "inline-block", flexShrink: 0 }} />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{venue.name}</span>
           </h2>
           <div style={{ display: "flex", alignItems: "center", gap: "16px", flexShrink: 0 }}>
             <SaveStatus status={status} error={saveError} onRetry={runSave} />
