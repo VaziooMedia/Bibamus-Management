@@ -41,7 +41,7 @@ const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", 
 // État d'un jeu : celui de la table, sinon celui que l'app affiche par défaut quand la ligne manque.
 const statusOf = (games, key) => (games[key] && games[key].status) || (PLAY_GAMES.find((g) => g.key === key) || {}).fallback || "active";
 
-// Aperçu en petit de la liste des jeux de l'app, dans l'état réglé : jeux masqués absents, jeux grisés assombris avec « Soon », puis la carte « D'autres jeux » (fixe, en dernier).
+// Aperçu en petit de la liste des jeux de l'app, dans l'état réglé : jeux masqués absents, jeux grisés assombris avec « Soon ».
 function PhonePreview({ games }) {
   const shown = orderedGameKeys(games)
     .map((k) => PLAY_GAMES.find((g) => g.key === k))
@@ -71,10 +71,6 @@ function PhonePreview({ games }) {
               </div>
             );
           })}
-          <div data-preview-more style={{ ...cardStyle, opacity: 0.5 }}>
-            <div style={{ fontSize: "14px", fontWeight: 700, color: INK }}>D'autres jeux</div>
-            <div style={{ fontSize: "12px", color: MUTED, marginTop: "2px" }}>Bientôt</div>
-          </div>
         </div>
       </div>
     </div>
