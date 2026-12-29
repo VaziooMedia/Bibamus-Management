@@ -1,0 +1,174 @@
+import React, { useState, useRef, useEffect } from "react";
+import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
+import { PageTitle } from "./PageTitle.jsx";
+import { WheelPreview, BORDER, INK, MUTED, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
+
+// La page d'une roulette (création et modification), ouverte depuis le bloc de la roulette (le crayon) ou depuis « + Nouvelle roulette », dans Fonctionnalités → BibaPlay → Roulettes.
+// Même principe que la page d'une anecdote BibaFlash : « ← Retour » en haut, titre de la page, formulaire, « Enregistrer » et « Annuler ». Le titre (le thème) et les tranches
+// (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter ; de 2 à 24) se règlent ici ; l'aperçu de la roue se met à jour en tapant. L'état (Actif / Masqué), la place
+// et la suppression restent sur le bloc de la liste.
+// `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
+// `onClose()` : retour à la liste sans rien enregistrer ; `onSaved(row)` : enregistré, retour à la liste.
+
+const linkButton = { background: "none", border: "none", color: "#00C8FF", fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
+const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
+const bigPrimary = { ...primaryButton, padding: "10px 18px", fontSize: "13px" };
+const labelStyle = { fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "6px", display: "block" };
+
+export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
+  const isNew = !wheel;
+  const initialTitle = wheel ? wheel.title : "";
+  const initialSlices = wheel ? wheel.slices : Array(WHEEL_NEW_SLICES).fill("");
+  const [title, setTitle] = useState(initialTitle);
+  const [slices, setSlices] = useState(initialSlices);
+  const [problem, setProblem] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const focusIndex = useRef(null);
+  const inputRefs = useRef([]);
+
+  const dirty = isNew || title.trim() !== initialTitle || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]);
+
+  useEffect(() => {
+    if (focusIndex.current !== null && inputRefs.current[focusIndex.current]) {
+      inputRefs.current[focusIndex.current].focus();
+      focusIndex.current = null;
+    }
+  }, [slices.length]);
+
+  // Quelque chose à perdre en quittant : une modification pas enregistrée, ou, pour une roulette neuve, du texte déjà tapé.
+  const hasChanges = isNew ? title.trim() !== "" || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") : dirty;
+  const close = () => {
+    if (saving) return;
+    if (hasChanges && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
+    onClose();
+  };
+  const save = async () => {
+    if (saving || !dirty) return;
+    const checked = checkWheel({ title, slices });
+    if (checked.error) {
+      setProblem(checked.error);
+      return;
+    }
+    setProblem(null);
+    setSaving(true);
+    const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, checked);
+    setSaving(false);
+    if (result.error) {
+      setProblem(isNew ? `Impossible de créer la roulette : ${result.error}` : `Impossible d'enregistrer la roulette : ${result.error}`);
+      return;
+    }
+    onSaved(result.wheel);
+  };
+  const keys = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      save();
+    }
+    if (e.key === "Escape") close();
+  };
+  const setSlice = (i, value) => {
+    setSlices((prev) => prev.map((s, idx) => (idx === i ? value : s)));
+    setProblem(null);
+  };
+  const addSlice = () => {
+    if (slices.length >= WHEEL_SLICES_MAX) return;
+    focusIndex.current = slices.length;
+    setSlices((prev) => [...prev, ""]);
+    setProblem(null);
+  };
+  const removeSlice = (i) => {
+    if (slices.length <= WHEEL_SLICES_MIN) return;
+    setSlices((prev) => prev.filter((_, idx) => idx !== i));
+    setProblem(null);
+  };
+
+  return (
+    <div data-fortune-page={isNew ? "new" : wheel.id}>
+      <button type="button" onClick={close} style={{ ...linkButton, marginBottom: "14px" }}>
+        ← Retour à BibaPlay
+      </button>
+      <PageTitle>{isNew ? "Nouvelle roulette" : "Modifier la roulette"}</PageTitle>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", marginTop: "22px", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 420px", maxWidth: "560px", minWidth: 0 }}>
+          <label style={labelStyle} htmlFor="fortune-wheel-title">
+            Titre
+          </label>
+          <input
+            id="fortune-wheel-title"
+            value={title}
+            autoFocus={isNew}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setProblem(null);
+            }}
+            onKeyDown={keys}
+            maxLength={WHEEL_TITLE_MAX}
+            aria-label="Titre de la roulette"
+            style={{ ...inputStyle, width: `${Math.max(title.length, 12) + 4}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
+          />
+
+          <p style={{ ...labelStyle, margin: "20px 0 6px" }}>
+            Tranches <span data-slice-count>{slices.length}</span>
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 8px", alignItems: "center" }}>
+            {slices.map((text, i) => (
+              <span key={i} data-slice-field={i} style={{ display: "inline-flex", alignItems: "center", background: BG, border: `2px solid ${BORDER}`, borderRadius: "8px", paddingRight: "2px" }}>
+                <input
+                  ref={(el) => {
+                    inputRefs.current[i] = el;
+                  }}
+                  value={text}
+                  onChange={(e) => setSlice(i, e.target.value)}
+                  onKeyDown={keys}
+                  maxLength={WHEEL_SLICE_MAX}
+                  aria-label={`Tranche ${i + 1}`}
+                  style={{ border: "none", outline: "none", background: "transparent", color: INK, fontSize: "13px", padding: "6px 4px 6px 9px", width: `${Math.max(text.length, 6) + 2}ch`, maxWidth: "240px" }}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeSlice(i)}
+                  disabled={slices.length <= WHEEL_SLICES_MIN}
+                  aria-label={`Retirer la tranche ${i + 1}`}
+                  title="Retirer la tranche"
+                  style={{ ...iconButton, fontSize: "15px", padding: "2px 5px", opacity: slices.length <= WHEEL_SLICES_MIN ? 0.3 : 1, cursor: slices.length <= WHEEL_SLICES_MIN ? "default" : "pointer" }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={addSlice}
+              disabled={slices.length >= WHEEL_SLICES_MAX}
+              aria-label="Ajouter une tranche"
+              title="Ajouter une tranche"
+              style={{ ...quietButton, borderRadius: "50%", width: "30px", height: "30px", padding: 0, fontSize: "17px", lineHeight: 1, opacity: slices.length >= WHEEL_SLICES_MAX ? 0.3 : 1, cursor: slices.length >= WHEEL_SLICES_MAX ? "default" : "pointer" }}
+            >
+              +
+            </button>
+          </div>
+
+          {problem && (
+            <p role="alert" style={{ fontSize: "12.5px", color: RED, margin: "16px 0 0" }}>
+              {problem}
+            </p>
+          )}
+
+          <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "22px" }}>
+            <button type="button" onClick={save} disabled={saving || !dirty} style={{ ...bigPrimary, opacity: saving || !dirty ? 0.5 : 1, cursor: saving ? "wait" : dirty ? "pointer" : "default" }}>
+              {saving ? "Enregistrement..." : isNew ? "Créer" : "Enregistrer"}
+            </button>
+            <button type="button" onClick={close} disabled={saving} style={ghostButton}>
+              Annuler
+            </button>
+          </div>
+        </div>
+
+        <div style={{ paddingTop: "12px" }}>
+          <WheelPreview slices={slices} size={260} />
+        </div>
+      </div>
+    </div>
+  );
+}

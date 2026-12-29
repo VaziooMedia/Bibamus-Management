@@ -1,304 +1,78 @@
 import React, { useState, useEffect, useRef } from "react";
-import {
-  WHEEL_TITLE_MAX,
-  WHEEL_SLICE_MAX,
-  WHEEL_SLICES_MIN,
-  WHEEL_SLICES_MAX,
-  WHEEL_NEW_SLICES,
-  WHEEL_STATUSES,
-  checkWheel,
-  loadPlayWheels,
-  createPlayWheel,
-  savePlayWheel,
-  savePlayWheelStatus,
-  deletePlayWheel,
-  reorderPlayWheels,
-} from "../data/playWheels.js";
-import { slicePath, sliceTone, labelLayout, labelPlacement, HUB_R } from "../data/fortuneWheelLayout.js";
+import { loadPlayWheels, savePlayWheelStatus, deletePlayWheel, reorderPlayWheels } from "../data/playWheels.js";
+import { NavIcon } from "./icons.jsx";
+import { WheelStatusChoice, DragHandle, CARD, BORDER, INK, MUTED, GREEN, RED, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
 // Fonctionnalités → BibaPlay → Roulettes : les roulettes du jeu « The Fortune Wheel » de l'app. Une roulette = un titre (son thème) et de 2 à 24 tranches, chacune avec son texte.
-// On en crée, on en modifie (titre, textes, nombre de tranches), on les range par glisser-déposer, on les rend Actives ou Masquées, on les supprime (avec confirmation), pour tous les pays à la fois.
-// Tout est dans la table `play_wheels` (voir bibamus-web/docs/DATABASE.md, « Les roulettes de The Fortune Wheel »). L'état et la place s'enregistrent tout de suite ; le titre et les tranches
-// avec « Enregistrer » (ou « Créer » pour une roulette neuve). L'aperçu de la roue se met à jour en tapant. L'app voit les changements à sa prochaine ouverture du jeu.
+// Ici, la liste : un bloc par roulette (titre, nombre de tranches, Actif / Masqué, un crayon, une croix), rangée par glisser-déposer. Le titre et les tranches se créent et se modifient
+// sur une page à part (FortuneWheelPage.jsx), ouverte par le crayon du bloc ou par « + Nouvelle roulette » (`onOpenPage(roulette ou null, roulettes)`).
+// Tout est dans la table `play_wheels` (voir bibamus-web/docs/DATABASE.md, « Les roulettes de The Fortune Wheel »). L'état et la place s'enregistrent tout de suite. L'app voit les
+// changements à sa prochaine ouverture du jeu.
+// `savedId` : la roulette qu'on vient d'enregistrer sur la page (« Enregistré » sous son bloc). `scrollTo` : au retour de la page, le bloc (identifiant) ou la section (« section ») à remettre à l'écran.
 
-const CARD = "#16273D";
-const BORDER = "#28405C";
-const INK = "#F2F2E8";
-const MUTED = "#8792A6";
-const GREEN = "#39FF66";
-const RED = "#FF3B4E";
-const BG = "#0D1B2A";
-const PINK = "#ef007c";
-
-const inputStyle = { boxSizing: "border-box", padding: "6px 9px", borderRadius: "8px", border: `2px solid ${BORDER}`, background: BG, color: INK, fontSize: "13px" };
-const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", padding: "7px 12px", fontWeight: 700, fontSize: "12px", color: BG, cursor: "pointer", flexShrink: 0 };
-const quietButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "5px 10px", fontWeight: 700, fontSize: "12px", color: INK, cursor: "pointer", flexShrink: 0 };
-const iconButton = { background: "none", border: "none", cursor: "pointer", color: MUTED, fontSize: "16px", lineHeight: 1, padding: "4px 6px", flexShrink: 0 };
-
-// L'aperçu d'une roulette : la roue comme l'app la dessine (mêmes tranches, couleurs et textes), pointeur en haut. `slices` : les textes tapés (même vides).
-function WheelPreview({ slices, size = 170 }) {
-  const n = Math.max(WHEEL_SLICES_MIN, slices.length);
-  const list = slices.length >= WHEEL_SLICES_MIN ? slices : [...slices, ...Array(WHEEL_SLICES_MIN - slices.length).fill("")];
-  const s = 360 / n;
-  const pt = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(3)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(3)}`;
-  return (
-    <svg data-wheel-preview={slices.length} viewBox="0 0 200 200" width={size} height={size} style={{ display: "block", overflow: "visible", flexShrink: 0 }} aria-hidden="true">
-      {list.map((_, k) => (
-        <path key={k} d={slicePath(k, n)} fill={sliceTone(k, n)} />
-      ))}
-      {list.map((_, k) => (
-        <path key={`l${k}`} d={`M 100 100 L ${pt(k * s, 98)}`} stroke={GREEN} strokeOpacity="0.55" strokeWidth="0.8" strokeLinecap="round" />
-      ))}
-      {list.map((text, k) => {
-        const { lines, fontSize } = labelLayout(text, n);
-        const p = labelPlacement(k, n);
-        return (
-          <text key={`t${k}`} transform={`rotate(${p.rotate.toFixed(3)} 100 100)`} fill={INK} fontWeight="700" fontSize={fontSize} textAnchor={p.anchor}>
-            {lines.map((line, i) => (
-              <tspan key={i} x={p.x} y="100" dy={`${(-(lines.length - 1) / 2 + i) * 1.15 + 0.35}em`}>
-                {line}
-              </tspan>
-            ))}
-          </text>
-        );
-      })}
-      <circle cx="100" cy="100" r="98" fill="none" stroke={GREEN} strokeWidth="4" />
-      <circle cx="100" cy="100" r={HUB_R} fill={BG} stroke={GREEN} strokeWidth="2.5" />
-      <path d="M 100 17 L 90 -6 L 110 -6 Z" fill={PINK} stroke={PINK} strokeWidth="3" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// Les deux états d'une roulette : un choix à la fois, enregistré tout de suite.
-function WheelStatusChoice({ wheel, busy, onPick }) {
-  return (
-    <div role="radiogroup" aria-label={`État de ${wheel.title}`} style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden", flexShrink: 0 }}>
-      {WHEEL_STATUSES.map((s) => {
-        const selected = wheel.status === s.value;
-        return (
-          <button
-            key={s.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            disabled={busy}
-            title={s.help}
-            onClick={() => !selected && onPick(s.value)}
-            style={{ border: "none", padding: "7px 13px", fontWeight: 700, fontSize: "12.5px", cursor: busy ? "wait" : selected ? "default" : "pointer", background: selected ? s.color : "transparent", color: selected ? BG : INK }}
-          >
-            {s.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// La poignée de glisser-déposer d'un bloc.
-function DragHandle({ wheel, disabled, onStart, onEnd }) {
-  return (
-    <span
-      data-drag-handle={wheel.id}
-      role="img"
-      aria-label={`Déplacer ${wheel.title}`}
-      title={disabled ? undefined : "Glisser pour changer la place"}
-      draggable={!disabled}
-      onDragStart={(e) => onStart(e, wheel)}
-      onDragEnd={onEnd}
-      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "26px", height: "40px", flexShrink: 0, cursor: disabled ? "default" : "grab", opacity: disabled ? 0.35 : 1, touchAction: "none" }}
-    >
-      <svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true">
-        {[3, 11, 19].map((y) => (
-          <g key={y} fill={MUTED}>
-            <circle cx="3.5" cy={y} r="2" />
-            <circle cx="10.5" cy={y} r="2" />
-          </g>
-        ))}
-      </svg>
-    </span>
-  );
-}
-
-// Une roulette : son titre, ses tranches (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter), l'aperçu de la roue, l'état et la suppression.
-// `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides), pas encore enregistrée.
-function WheelCard({ wheel, busy, anyBusy, dragging, lineShadow, onCreate, onCancelNew, onSave, onStatus, onDelete, onHandleStart, onHandleEnd, onDragOver, onDrop }) {
-  const isNew = !wheel;
-  const savedTitle = wheel ? wheel.title : "";
-  const savedSlices = wheel ? wheel.slices : Array(WHEEL_NEW_SLICES).fill("");
-  const savedKey = `${savedTitle}\u0001${savedSlices.join("\u0001")}`;
-  const [title, setTitle] = useState(savedTitle);
-  const [slices, setSlices] = useState(savedSlices);
-  const [problem, setProblem] = useState(null);
+// Un bloc de roulette : poignée, titre, nombre de tranches, état, crayon (ouvre la page), croix (supprime, avec confirmation).
+function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus, onDelete, onHandleStart, onHandleEnd, onDragOver, onDrop }) {
   const [confirming, setConfirming] = useState(false);
-  const focusIndex = useRef(null);
-  const inputRefs = useRef([]);
-
-  // Ce qui est enregistré change (après « Enregistrer », ou lecture de la table) : les champs reprennent ce texte. Un changement d'état ne touche pas aux champs.
-  useEffect(() => {
-    setTitle(savedTitle);
-    setSlices(savedSlices);
-    setProblem(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedKey]);
-
-  useEffect(() => {
-    if (focusIndex.current !== null && inputRefs.current[focusIndex.current]) {
-      inputRefs.current[focusIndex.current].focus();
-      focusIndex.current = null;
-    }
-  }, [slices.length]);
-
-  const dirty = isNew || title.trim() !== savedTitle || slices.length !== savedSlices.length || slices.some((s, i) => s.trim() !== savedSlices[i]);
-  const cancel = () => {
-    if (isNew) {
-      onCancelNew();
-      return;
-    }
-    setTitle(savedTitle);
-    setSlices(savedSlices);
-    setProblem(null);
-  };
-  const save = async () => {
-    if (!dirty || busy) return;
-    const checked = checkWheel({ title, slices });
-    if (checked.error) {
-      setProblem(checked.error);
-      return;
-    }
-    setProblem(null);
-    const result = isNew ? await onCreate(checked) : await onSave(wheel, checked);
-    if (result && result.error) setProblem(result.error);
-  };
-  const keys = (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      save();
-    }
-    if (e.key === "Escape") cancel();
-  };
-  const setSlice = (i, value) => {
-    setSlices((prev) => prev.map((s, idx) => (idx === i ? value : s)));
-    setProblem(null);
-  };
-  const addSlice = () => {
-    if (slices.length >= WHEEL_SLICES_MAX) return;
-    focusIndex.current = slices.length;
-    setSlices((prev) => [...prev, ""]);
-    setProblem(null);
-  };
-  const removeSlice = (i) => {
-    if (slices.length <= WHEEL_SLICES_MIN) return;
-    setSlices((prev) => prev.filter((_, idx) => idx !== i));
-    setProblem(null);
-  };
-  const label = savedTitle || "la nouvelle roulette";
-
+  const count = wheel.slices.length;
   return (
     <div
-      data-wheel-row={isNew ? "new" : wheel.id}
+      data-wheel-row={wheel.id}
       onDragOver={onDragOver}
       onDrop={onDrop}
-      style={{ display: "flex", alignItems: "flex-start", gap: "14px", flexWrap: "wrap", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "12px 16px 12px 10px", opacity: dragging ? 0.45 : 1, boxShadow: lineShadow || "none" }}
+      style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "10px 14px 10px 10px", opacity: dragging ? 0.45 : 1, boxShadow: lineShadow || "none" }}
     >
-      {isNew ? <span style={{ width: "26px", flexShrink: 0 }} /> : <DragHandle wheel={wheel} disabled={anyBusy} onStart={onHandleStart} onEnd={onHandleEnd} />}
-      <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
-        <input
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            setProblem(null);
-          }}
-          onKeyDown={keys}
-          maxLength={WHEEL_TITLE_MAX}
-          aria-label={`Titre de ${label}`}
-          style={{ ...inputStyle, width: `${Math.max(title.length, 8) + 3}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "4px 10px" }}
-        />
-        <div>
-          <div style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "6px" }}>
-            Tranches <span data-slice-count>{slices.length}</span>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 8px", alignItems: "center" }}>
-            {slices.map((text, i) => (
-              <span key={i} data-slice-field={i} style={{ display: "inline-flex", alignItems: "center", background: BG, border: `2px solid ${BORDER}`, borderRadius: "8px", paddingRight: "2px" }}>
-                <input
-                  ref={(el) => {
-                    inputRefs.current[i] = el;
-                  }}
-                  value={text}
-                  onChange={(e) => setSlice(i, e.target.value)}
-                  onKeyDown={keys}
-                  maxLength={WHEEL_SLICE_MAX}
-                  aria-label={`Tranche ${i + 1} de ${label}`}
-                  style={{ border: "none", outline: "none", background: "transparent", color: INK, fontSize: "13px", padding: "6px 4px 6px 9px", width: `${Math.max(text.length, 6) + 2}ch`, maxWidth: "240px" }}
-                />
-                <button type="button" onClick={() => removeSlice(i)} disabled={slices.length <= WHEEL_SLICES_MIN} aria-label={`Retirer la tranche ${i + 1} de ${label}`} title="Retirer la tranche" style={{ ...iconButton, fontSize: "15px", padding: "2px 5px", opacity: slices.length <= WHEEL_SLICES_MIN ? 0.3 : 1, cursor: slices.length <= WHEEL_SLICES_MIN ? "default" : "pointer" }}>
-                  ×
-                </button>
-              </span>
-            ))}
-            <button type="button" onClick={addSlice} disabled={slices.length >= WHEEL_SLICES_MAX} aria-label={`Ajouter une tranche à ${label}`} title="Ajouter une tranche" style={{ ...quietButton, borderRadius: "50%", width: "30px", height: "30px", padding: 0, fontSize: "18px", lineHeight: 1, opacity: slices.length >= WHEEL_SLICES_MAX ? 0.3 : 1, cursor: slices.length >= WHEEL_SLICES_MAX ? "default" : "pointer" }}>
-              +
-            </button>
-          </div>
+      <DragHandle wheel={wheel} disabled={anyBusy} onStart={onHandleStart} onEnd={onHandleEnd} />
+      <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+        <div data-wheel-title style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", color: INK, overflowWrap: "anywhere" }}>
+          {wheel.title}
         </div>
-        {(dirty || problem) && (
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            {dirty && (
-              <>
-                <button type="button" onClick={save} disabled={busy} style={primaryButton}>
-                  {isNew ? "Créer" : "Enregistrer"}
-                </button>
-                <button type="button" onClick={cancel} disabled={busy} style={quietButton}>
-                  Annuler
-                </button>
-              </>
-            )}
-            {problem && (
-              <span role="alert" style={{ color: RED, fontSize: "12px" }}>
-                {problem}
-              </span>
-            )}
-          </div>
-        )}
+        <div style={{ fontSize: "12.5px", color: MUTED, marginTop: "2px" }}>
+          <span data-slice-count>{count}</span> tranches
+        </div>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", flexShrink: 0 }}>
-        <WheelPreview slices={slices} />
-        {!isNew && (
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <WheelStatusChoice wheel={wheel} busy={busy} onPick={(status) => onStatus(wheel, status)} />
-            {confirming ? (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", color: INK }}>
-                Supprimer ?
-                <button type="button" onClick={() => { setConfirming(false); onDelete(wheel); }} disabled={busy} style={{ ...primaryButton, background: RED, color: INK, padding: "5px 9px" }}>
-                  Oui
-                </button>
-                <button type="button" onClick={() => setConfirming(false)} style={{ ...quietButton, padding: "3px 8px" }}>
-                  Non
-                </button>
-              </span>
-            ) : (
-              <button type="button" onClick={() => setConfirming(true)} disabled={busy} aria-label={`Supprimer ${wheel.title}`} title="Supprimer la roulette" style={iconButton}>
-                ✕
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <WheelStatusChoice wheel={wheel} busy={busy} onPick={(status) => onStatus(wheel, status)} />
+      <button type="button" data-open-wheel={wheel.id} onClick={() => onOpen(wheel)} disabled={anyBusy} aria-label={`Modifier ${wheel.title}`} title="Modifier la roulette" style={{ ...iconButton, display: "inline-flex" }}>
+        <NavIcon name="pencil" size={17} color={MUTED} />
+      </button>
+      {confirming ? (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", color: INK }}>
+          Supprimer ?
+          <button
+            type="button"
+            onClick={() => {
+              setConfirming(false);
+              onDelete(wheel);
+            }}
+            disabled={busy}
+            style={{ ...primaryButton, background: RED, color: INK, padding: "5px 9px" }}
+          >
+            Oui
+          </button>
+          <button type="button" onClick={() => setConfirming(false)} style={{ ...quietButton, padding: "3px 8px" }}>
+            Non
+          </button>
+        </span>
+      ) : (
+        <button type="button" onClick={() => setConfirming(true)} disabled={busy} aria-label={`Supprimer ${wheel.title}`} title="Supprimer la roulette" style={iconButton}>
+          ✕
+        </button>
+      )}
     </div>
   );
 }
 
 // `gameTitle` : le nom du jeu tel qu'il est réglé plus haut sur la page (par défaut « The Fortune Wheel »).
-export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel" }) {
+export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel", onOpenPage, savedId: initialSavedId = null, scrollTo = null }) {
   const [wheels, setWheels] = useState(null); // [lignes dans l'ordre] | null
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busyId, setBusyId] = useState(null);
-  const [savedId, setSavedId] = useState(null);
+  const [savedId, setSavedId] = useState(initialSavedId);
   const [moving, setMoving] = useState(false);
-  const [creating, setCreating] = useState(false); // une roulette neuve en cours de saisie, en tête de liste
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);
+  const sectionRef = useRef(null);
+  const scrolled = useRef(false);
 
   useEffect(() => {
     loadPlayWheels().then((r) => {
@@ -307,34 +81,27 @@ export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel" }) {
     });
   }, []);
 
+  // Au retour de la page d'une roulette : on remet à l'écran le bloc qu'on vient de quitter (ou la section, pour une roulette neuve annulée), une seule fois, une fois la liste lue.
+  useEffect(() => {
+    if (scrolled.current || !scrollTo || !wheels || !sectionRef.current) return;
+    scrolled.current = true;
+    const el = scrollTo === "section" ? sectionRef.current : sectionRef.current.querySelector(`[data-wheel-row="${scrollTo}"]`) || sectionRef.current;
+    el.scrollIntoView({ block: scrollTo === "section" ? "start" : "center" });
+  }, [wheels, scrollTo]);
+
   const replaceRow = (row) => setWheels((prev) => prev.map((w) => (w.id === row.id ? row : w)));
-  const run = async (wheel, write, what) => {
+  const setStatus = async (wheel, status) => {
     setBusyId(wheel.id);
     setActionError(null);
     setSavedId(null);
-    const result = await write();
+    const result = await savePlayWheelStatus(wheel.id, status);
     setBusyId(null);
     if (result.error) {
-      setActionError(`Impossible d'enregistrer ${what} de « ${wheel.title} » : ${result.error}`);
-      return result;
+      setActionError(`Impossible d'enregistrer l'état de « ${wheel.title} » : ${result.error}`);
+      return;
     }
     replaceRow(result.wheel);
     setSavedId(wheel.id);
-    return result;
-  };
-  const save = (wheel, data) => run(wheel, () => savePlayWheel(wheel.id, data), "la roulette");
-  const setStatus = (wheel, status) => run(wheel, () => savePlayWheelStatus(wheel.id, status), "l'état");
-  const create = async (data) => {
-    setBusyId("new");
-    setActionError(null);
-    setSavedId(null);
-    const result = await createPlayWheel(wheels, data);
-    setBusyId(null);
-    if (result.error) return result;
-    setWheels((prev) => [...prev, result.wheel]);
-    setCreating(false);
-    setSavedId(result.wheel.id);
-    return result;
   };
   const remove = async (wheel) => {
     setBusyId(wheel.id);
@@ -398,12 +165,12 @@ export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel" }) {
   const anyBusy = busyId !== null || moving;
 
   return (
-    <section data-fortune-section style={{ marginTop: "34px" }}>
+    <section ref={sectionRef} data-fortune-section style={{ marginTop: "34px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", marginBottom: "12px" }}>
         <h2 style={{ margin: 0, fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "20px", color: INK }}>Roulettes</h2>
         <span style={{ fontSize: "12.5px", color: MUTED }}>{gameTitle}</span>
-        {wheels && !creating && (
-          <button type="button" data-new-wheel onClick={() => setCreating(true)} disabled={anyBusy} style={quietButton}>
+        {wheels && (
+          <button type="button" data-new-wheel onClick={() => onOpenPage(null, wheels)} disabled={anyBusy} style={quietButton}>
             + Nouvelle roulette
           </button>
         )}
@@ -418,22 +185,19 @@ export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel" }) {
             <p role="alert" style={{ color: RED, fontSize: "13px", margin: "0 0 12px" }}>{actionError}</p>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {creating && (
-              <WheelCard wheel={null} busy={busyId === "new"} anyBusy={anyBusy} onCreate={create} onCancelNew={() => setCreating(false)} />
-            )}
             {wheels.map((w, index) => {
               const dragIndex = dragId ? wheels.findIndex((x) => x.id === dragId) : -1;
               const showLine = dragId && overId === w.id && dragId !== w.id;
               const line = showLine ? (index < dragIndex ? `0 -4px 0 0 ${GREEN}` : `0 4px 0 0 ${GREEN}`) : "none";
               return (
                 <div key={w.id}>
-                  <WheelCard
+                  <WheelRow
                     wheel={w}
                     busy={busyId === w.id || moving}
                     anyBusy={anyBusy}
                     dragging={dragId === w.id}
                     lineShadow={line}
-                    onSave={save}
+                    onOpen={(wheel) => onOpenPage(wheel, wheels)}
                     onStatus={setStatus}
                     onDelete={remove}
                     onHandleStart={startDrag}
@@ -453,7 +217,7 @@ export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel" }) {
                 </div>
               );
             })}
-            {!creating && wheels.length === 0 && <p style={{ color: MUTED, fontSize: "13px", margin: 0 }}>Aucune roulette.</p>}
+            {wheels.length === 0 && <p style={{ color: MUTED, fontSize: "13px", margin: 0 }}>Aucune roulette.</p>}
           </div>
         </>
       )}
