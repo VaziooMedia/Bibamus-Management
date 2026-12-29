@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { PageTitle } from "./PageTitle.jsx";
 import { FortuneWheelsSection } from "./FortuneWheelsSection.jsx";
+import { FortuneWheelPage } from "./FortuneWheelPage.jsx";
 import {
   PLAY_GAMES,
   PLAY_GAME_STATUSES,
@@ -21,7 +22,8 @@ import {
 } from "../data/playGames.js";
 
 // Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw, The Fortune Wheel), puis, plus bas,
-// les roulettes de The Fortune Wheel (FortuneWheelsSection, table `play_wheels`).
+// les roulettes de The Fortune Wheel (FortuneWheelsSection, table `play_wheels`) : la liste est ici, la création et la modification d'une roulette se font sur une page à part
+// (FortuneWheelPage), qui remplace cet écran tant qu'elle est ouverte et y ramène à la fermeture.
 // Même fonctionnement que Fonctionnalités → Affichage. Pour chaque jeu : son état (Actif, Grisé avec le badge « Soon » et non cliquable, ou Masqué), sa place dans la liste
 // (glisser-déposer), son nom, son texte explicatif et le nombre de joueurs possible (« 4 » ou « 1-12 »), pour tous les pays à la fois. Tout est dans la table `play_games`
 // (voir bibamus-web/docs/DATABASE.md, « Liste des jeux de BibaPlay »). Les états et les places s'enregistrent tout de suite (au clic, ou au lâcher du bloc glissé) ;
@@ -292,6 +294,8 @@ export function PlayGamesScreen() {
   const [moving, setMoving] = useState(false);
   const [dragKey, setDragKey] = useState(null); // bloc en cours de glissement
   const [overKey, setOverKey] = useState(null); // bloc survolé : le trait vert montre où il ira
+  const [wheelPage, setWheelPage] = useState(null); // la page d'une roulette ouverte : { wheel (vide = neuve), wheels (les roulettes de la liste) } | null
+  const [wheelBack, setWheelBack] = useState(null); // au retour de la page : ce qu'on remet à l'écran (le bloc de la roulette, ou « section »)
 
   useEffect(() => {
     loadPlayGames().then((r) => {
@@ -370,6 +374,20 @@ export function PlayGamesScreen() {
   const missing = games ? PLAY_GAMES.filter((g) => !games[g.key]) : [];
   const orderedGames = games ? orderedGameKeys(games).map((k) => PLAY_GAMES.find((g) => g.key === k)) : [];
 
+  if (wheelPage) {
+    return (
+      <FortuneWheelPage
+        key={wheelPage.wheel ? wheelPage.wheel.id : "new"}
+        wheel={wheelPage.wheel}
+        wheels={wheelPage.wheels}
+        onClose={(id) => {
+          setWheelBack(id || "section");
+          setWheelPage(null);
+        }}
+      />
+    );
+  }
+
   return (
     <div>
       <PageTitle>BibaPlay</PageTitle>
@@ -434,7 +452,7 @@ export function PlayGamesScreen() {
       {games && (
         <div style={{ maxWidth: "1100px" }}>
           <div style={{ maxWidth: "720px" }}>
-            <FortuneWheelsSection gameTitle={gameName(games, "fortune")} />
+            <FortuneWheelsSection gameTitle={gameName(games, "fortune")} scrollTo={wheelBack} onOpenPage={(wheel, wheels) => setWheelPage({ wheel, wheels })} />
           </div>
         </div>
       )}
