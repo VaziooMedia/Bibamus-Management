@@ -15,8 +15,9 @@ export const PLAY_GAMES = [
   { key: "spin", name: "The Lucky Spin", subtitle: "La flèche ou la bouteille choisit au hasard", fallback: "active" },
   { key: "dice", name: "The Dice Roll", subtitle: "Lance jusqu'à 9 dés, le total s'affiche", fallback: "active" },
   { key: "numbers", name: "The Number Draw", subtitle: "Tire jusqu'à 9 numéros au hasard", fallback: "active" },
-  // The Fortune Wheel : masqué tant que la table ne le dit pas actif (il a besoin de roulettes créées plus bas sur la page, table `play_wheels`).
-  { key: "fortune", name: "The Fortune Wheel", subtitle: "Choisis un thème, la roue décide", fallback: "hidden" },
+  // The Fortune Wheel : masqué tant que la table ne le dit pas actif (il a besoin de roulettes, créées sur la page du jeu, table `play_wheels`).
+  // `page: true` : le jeu a sa propre page de réglages (un crayon sur son bloc l'ouvre ; voir PLAY_GAME_PAGES dans PlayGamesScreen.jsx).
+  { key: "fortune", name: "The Fortune Wheel", subtitle: "Choisis un thème, la roue décide", fallback: "hidden", page: true },
 ];
 
 export const PLAY_GAME_STATUSES = [
