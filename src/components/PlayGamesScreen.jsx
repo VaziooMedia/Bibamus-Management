@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { PageTitle } from "./PageTitle.jsx";
-import { FortuneWheelsSection } from "./FortuneWheelsSection.jsx";
-import { FortuneWheelPage } from "./FortuneWheelPage.jsx";
+import { NavIcon } from "./icons.jsx";
+import { FortuneWheelGamePage } from "./FortuneWheelGamePage.jsx";
 import {
   PLAY_GAMES,
   PLAY_GAME_STATUSES,
@@ -21,14 +21,17 @@ import {
   formatPlayers,
 } from "../data/playGames.js";
 
-// Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw, The Fortune Wheel), puis, plus bas,
-// les roulettes de The Fortune Wheel (FortuneWheelsSection, table `play_wheels`) : la liste est ici, la création et la modification d'une roulette se font sur une page à part
-// (FortuneWheelPage), qui remplace cet écran tant qu'elle est ouverte et y ramène à la fermeture.
+// Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw, The Fortune Wheel).
+// Cette page ne porte que les réglages communs à tous les jeux. Un jeu qui a des réglages à lui (`page: true` dans PLAY_GAMES) a un petit crayon sur son bloc, qui ouvre la page du jeu
+// (PLAY_GAME_PAGES) ; elle remplace cet écran tant qu'elle est ouverte et y ramène à la fermeture. Aujourd'hui : The Fortune Wheel (ses roulettes, FortuneWheelGamePage).
 // Même fonctionnement que Fonctionnalités → Affichage. Pour chaque jeu : son état (Actif, Grisé avec le badge « Soon » et non cliquable, ou Masqué), sa place dans la liste
 // (glisser-déposer), son nom, son texte explicatif et le nombre de joueurs possible (« 4 » ou « 1-12 »), pour tous les pays à la fois. Tout est dans la table `play_games`
 // (voir bibamus-web/docs/DATABASE.md, « Liste des jeux de BibaPlay »). Les états et les places s'enregistrent tout de suite (au clic, ou au lâcher du bloc glissé) ;
 // le nom, le texte et le nombre de joueurs avec « Enregistrer » (ou Entrée). L'app voit les changements à sa prochaine ouverture de la liste. Le nombre de joueurs n'est pas
 // encore utilisé par l'app (il sera construit après).
+
+// Les pages des jeux qui ont des réglages à eux : clé du jeu → son écran (reçoit `title`, le nom du jeu, et `onBack`). Un nouveau jeu avec sa page : son écran ici et `page: true` dans PLAY_GAMES.
+const PLAY_GAME_PAGES = { fortune: FortuneWheelGamePage };
 
 const CARD = "#16273D";
 const BORDER = "#28405C";
@@ -294,8 +297,8 @@ export function PlayGamesScreen() {
   const [moving, setMoving] = useState(false);
   const [dragKey, setDragKey] = useState(null); // bloc en cours de glissement
   const [overKey, setOverKey] = useState(null); // bloc survolé : le trait vert montre où il ira
-  const [wheelPage, setWheelPage] = useState(null); // la page d'une roulette ouverte : { wheel (vide = neuve), wheels (les roulettes de la liste) } | null
-  const [wheelBack, setWheelBack] = useState(null); // au retour de la page : ce qu'on remet à l'écran (le bloc de la roulette, ou « section »)
+  const [gamePage, setGamePage] = useState(null); // la page d'un jeu ouverte (clé du jeu) | null
+  const [lastGamePage, setLastGamePage] = useState(null); // le jeu dont on revient : son bloc est remis à l'écran
 
   useEffect(() => {
     loadPlayGames().then((r) => {
@@ -374,15 +377,22 @@ export function PlayGamesScreen() {
   const missing = games ? PLAY_GAMES.filter((g) => !games[g.key]) : [];
   const orderedGames = games ? orderedGameKeys(games).map((k) => PLAY_GAMES.find((g) => g.key === k)) : [];
 
-  if (wheelPage) {
+  // Au retour d'une page de jeu : le bloc du jeu est remis à l'écran.
+  useEffect(() => {
+    if (gamePage || !lastGamePage) return;
+    const el = document.querySelector(`[data-game-row="${lastGamePage}"]`);
+    if (el) el.scrollIntoView({ block: "center" });
+  }, [gamePage, lastGamePage]);
+
+  if (gamePage && PLAY_GAME_PAGES[gamePage]) {
+    const GamePage = PLAY_GAME_PAGES[gamePage];
     return (
-      <FortuneWheelPage
-        key={wheelPage.wheel ? wheelPage.wheel.id : "new"}
-        wheel={wheelPage.wheel}
-        wheels={wheelPage.wheels}
-        onClose={(id) => {
-          setWheelBack(id || "section");
-          setWheelPage(null);
+      <GamePage
+        key={gamePage}
+        title={gameName(games, gamePage)}
+        onBack={() => {
+          setLastGamePage(gamePage);
+          setGamePage(null);
         }}
       />
     );
@@ -429,7 +439,7 @@ export function PlayGamesScreen() {
                         e.preventDefault();
                         dropOn(g.key);
                       }}
-                      style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "12px 16px 12px 10px", opacity: dragKey === g.key ? 0.45 : 1, boxShadow: line }}
+                      style={{ position: "relative", display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "12px 16px 12px 10px", opacity: dragKey === g.key ? 0.45 : 1, boxShadow: line }}
                     >
                       <DragHandle game={g} disabled={moving || busyKey !== null} onStart={startDrag} onEnd={endDrag} />
                       <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -439,6 +449,20 @@ export function PlayGamesScreen() {
                         {savedKey === g.key && <div role="status" style={{ fontSize: "12px", color: GREEN, fontWeight: 700 }}>Enregistré</div>}
                       </div>
                       <StatusChoice game={g} current={statusOf(games, g.key)} busy={busy} onPick={(status) => pick(g, status)} />
+                      {g.page && PLAY_GAME_PAGES[g.key] && (
+                        <button
+                          type="button"
+                          data-open-game={g.key}
+                          onClick={() => setGamePage(g.key)}
+                          disabled={moving || busyKey !== null}
+                          aria-label={`Ouvrir la page de ${gameName(games, g.key)}`}
+                          title="Ouvrir la page du jeu"
+                          // dans le coin du bloc : le reste du bloc (état, champs) reste aligné sur celui des autres jeux
+                          style={{ position: "absolute", top: "8px", right: "10px", background: "none", border: "none", cursor: "pointer", padding: "4px 6px", display: "inline-flex" }}
+                        >
+                          <NavIcon name="pencil" size={17} color={MUTED} />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -448,14 +472,6 @@ export function PlayGamesScreen() {
           </div>
         )}
       </div>
-
-      {games && (
-        <div style={{ maxWidth: "1100px" }}>
-          <div style={{ maxWidth: "720px" }}>
-            <FortuneWheelsSection gameTitle={gameName(games, "fortune")} scrollTo={wheelBack} onOpenPage={(wheel, wheels) => setWheelPage({ wheel, wheels })} />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

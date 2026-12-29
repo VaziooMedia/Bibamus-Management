@@ -3,20 +3,20 @@ import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, W
 import { PageTitle } from "./PageTitle.jsx";
 import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
-// La page d'une roulette (création et modification), ouverte depuis le bloc de la roulette (le crayon) ou depuis « + Nouvelle roulette », dans Fonctionnalités → BibaPlay → Roulettes.
+// La page d'une roulette (création et modification), ouverte depuis le bloc de la roulette (le crayon) ou depuis « + Nouvelle roulette », sur la page du jeu The Fortune Wheel (FortuneWheelGamePage).
 // Même principe que la page d'une anecdote BibaFlash : « ← Retour » en haut, titre de la page, formulaire, « Enregistrer » et « Annuler ». Le titre (le thème) et les tranches
 // (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter ; de 2 à 24) se règlent ici ; l'aperçu de la roue se met à jour en tapant. L'état (Actif / Masqué), la place
 // et la suppression restent sur le bloc de la liste.
 // `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
 // Après « Enregistrer » ou « Créer », on RESTE sur la page (« Enregistré » s'affiche) ; une roulette qui vient d'être créée devient une roulette à modifier (titre de la page, « Enregistrer »).
-// `onClose(id)` : retour à la liste (« ← Retour à BibaPlay » ou « Annuler »), avec l'identifiant de la roulette (vide si elle n'a jamais été créée) pour la remettre à l'écran.
+// `backLabel` : le nom du jeu (la page du jeu est la page d'avant). `onClose(id)` : retour à la page du jeu (« ← Retour à <le jeu> » ou « Annuler »), avec l'identifiant de la roulette (vide si elle n'a jamais été créée) pour la remettre à l'écran.
 
 const linkButton = { background: "none", border: "none", color: "#00C8FF", fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const bigPrimary = { ...primaryButton, padding: "10px 18px", fontSize: "13px" };
 const labelStyle = { fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "6px", display: "block" };
 
-export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose }) {
+export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabel = "The Fortune Wheel" }) {
   const [wheel, setWheel] = useState(openedWheel); // la roulette telle qu'elle est enregistrée ; vide tant qu'une roulette neuve n'est pas créée
   const isNew = !wheel;
   const initialTitle = wheel ? wheel.title : "";
@@ -96,7 +96,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose }) {
   return (
     <div data-fortune-page={isNew ? "new" : wheel.id}>
       <button type="button" onClick={close} style={{ ...linkButton, marginBottom: "14px" }}>
-        ← Retour à BibaPlay
+        ← Retour à {backLabel}
       </button>
       <PageTitle>{isNew ? "Nouvelle roulette" : "Modifier la roulette"}</PageTitle>
 

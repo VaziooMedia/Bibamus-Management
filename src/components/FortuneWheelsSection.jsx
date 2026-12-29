@@ -3,7 +3,7 @@ import { loadPlayWheels, savePlayWheelStatus, deletePlayWheel, reorderPlayWheels
 import { NavIcon } from "./icons.jsx";
 import { WheelStatusChoice, DragHandle, CARD, BORDER, INK, MUTED, GREEN, RED, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
-// Fonctionnalités → BibaPlay → Roulettes : les roulettes du jeu « The Fortune Wheel » de l'app. Une roulette = un titre (son thème) et de 2 à 24 tranches, chacune avec son texte.
+// La page du jeu The Fortune Wheel (FortuneWheelGamePage) : les roulettes du jeu de l'app. Une roulette = un titre (son thème) et de 2 à 24 tranches, chacune avec son texte.
 // Ici, la liste : un bloc par roulette (titre, nombre de tranches, Actif / Masqué, un crayon, une croix), rangée par glisser-déposer. Le titre et les tranches se créent et se modifient
 // sur une page à part (FortuneWheelPage.jsx), ouverte par le crayon du bloc ou par « + Nouvelle roulette » (`onOpenPage(roulette ou null, roulettes)`).
 // Tout est dans la table `play_wheels` (voir bibamus-web/docs/DATABASE.md, « Les roulettes de The Fortune Wheel »). L'état et la place s'enregistrent tout de suite. L'app voit les
@@ -61,8 +61,7 @@ function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus
   );
 }
 
-// `gameTitle` : le nom du jeu tel qu'il est réglé plus haut sur la page (par défaut « The Fortune Wheel »).
-export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel", onOpenPage, scrollTo = null }) {
+export function FortuneWheelsSection({ onOpenPage, scrollTo = null }) {
   const [wheels, setWheels] = useState(null); // [lignes dans l'ordre] | null
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -165,10 +164,9 @@ export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel", onOpenPa
   const anyBusy = busyId !== null || moving;
 
   return (
-    <section ref={sectionRef} data-fortune-section style={{ marginTop: "34px" }}>
+    <section ref={sectionRef} data-fortune-section>
       <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", marginBottom: "12px" }}>
         <h2 style={{ margin: 0, fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "20px", color: INK }}>Roulettes</h2>
-        <span style={{ fontSize: "12.5px", color: MUTED }}>{gameTitle}</span>
         {wheels && (
           <button type="button" data-new-wheel onClick={() => onOpenPage(null, wheels)} disabled={anyBusy} style={quietButton}>
             + Nouvelle roulette
