@@ -3,10 +3,11 @@ import { supabase } from "../supabaseClient.js";
 /* ---------------- JEUX DE BIBAPLAY (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw) ----------------
    Table `play_games` (voir docs/DATABASE.md de bibamus-web, « Liste des jeux de BibaPlay ») : une ligne par jeu. Lecture : tout compte connecté
    (l'app l'utilise pour dessiner la liste des jeux) ; modification : rôles admin et super_admin seulement (règle `play_games_admin_update`).
-   Chaque ligne règle l'état du jeu (`status`), sa place dans la liste (`sort_order`, 1 = en haut ; changé par glisser-déposer dans la page), son texte explicatif
-   (`subtitle`, vide = celui d'origine) et le nombre de joueurs possible (`players_min` et `players_max`, vides = non précisé). Tout est identique pour tous les pays. */
+   Chaque ligne règle l'état du jeu (`status`), sa place dans la liste (`sort_order`, 1 = en haut ; changé par glisser-déposer dans la page), son nom (`name`, vide = celui
+   d'origine), son texte explicatif (`subtitle`, vide = celui d'origine) et le nombre de joueurs possible (`players_min` et `players_max`, vides = non précisé).
+   Tout est identique pour tous les pays. */
 
-// Le nom d'un jeu ne se change pas ici (c'est celui de l'écran du jeu). Le champ `fallback` est l'état que l'app affiche tant que la table ne dit rien de ce jeu
+// Le champ `name` est le nom d'origine du jeu (celui de l'app tant qu'un autre n'est pas réglé). Le champ `fallback` est l'état que l'app affiche tant que la table ne dit rien de ce jeu
 // (même valeur que PLAY_GAME_DEFAULTS côté app, bibamus-web/src/data/playGames.js). Le champ `subtitle` est le texte explicatif d'origine (celui de l'app).
 export const PLAY_GAMES = [
   { key: "predict", name: "Predict", subtitle: "Pronostics sportifs entre amis, sans argent réel", fallback: "active" },
@@ -22,6 +23,8 @@ export const PLAY_GAME_STATUSES = [
   { value: "hidden", label: "Masqué", help: "N'apparaît pas dans la liste.", color: "#8792A6" },
 ];
 
+// Nombre de caractères permis dans un nom de jeu (une ligne de la carte de l'app) ; même limite dans la base et dans l'app.
+export const PLAY_GAME_NAME_MAX = 30;
 // Nombre de caractères permis dans un texte explicatif (la carte de l'app passe à la ligne au-delà d'une ligne et demie) ; même limite dans la base et dans l'app.
 export const PLAY_GAME_SUBTITLE_MAX = 60;
 // Nombre de joueurs : de 1 à 99.
@@ -69,6 +72,23 @@ export function orderedGameKeys(games) {
     return Number.isInteger(v) && v > 0 ? v : defaults.indexOf(k) + 1;
   };
   return [...defaults].sort((a, b) => rank(a) - rank(b) || defaults.indexOf(a) - defaults.indexOf(b));
+}
+
+// Nom affiché dans l'app pour un jeu : celui de la ligne s'il y en a un, sinon le nom d'origine.
+export function gameName(games, gameKey) {
+  const meta = PLAY_GAMES.find((g) => g.key === gameKey);
+  const custom = games && games[gameKey] && typeof games[gameKey].name === "string" ? games[gameKey].name.trim() : "";
+  return custom || (meta ? meta.name : "");
+}
+
+// Change le nom d'un jeu : { game } ou { error }. Un nom vide, ou identique à celui d'origine, remet le nom d'origine (colonne vidée).
+export async function savePlayGameName(gameKey, name) {
+  const meta = PLAY_GAMES.find((g) => g.key === gameKey);
+  if (!meta) return { error: "Jeu inconnu." };
+  let text = typeof name === "string" ? name.trim() : "";
+  if (text === meta.name) text = "";
+  if (text.length > PLAY_GAME_NAME_MAX) return { error: `Le nom fait ${PLAY_GAME_NAME_MAX} caractères au plus.` };
+  return updateGame(gameKey, { name: text || null }, "savePlayGameName");
 }
 
 // Texte explicatif affiché dans l'app pour un jeu : celui de la ligne s'il y en a un, sinon celui d'origine.

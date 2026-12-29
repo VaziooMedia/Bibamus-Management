@@ -3,13 +3,16 @@ import { PageTitle } from "./PageTitle.jsx";
 import {
   PLAY_GAMES,
   PLAY_GAME_STATUSES,
+  PLAY_GAME_NAME_MAX,
   PLAY_GAME_SUBTITLE_MAX,
   loadPlayGames,
   savePlayGameStatus,
+  savePlayGameName,
   savePlayGameSubtitle,
   savePlayGamePlayers,
   reorderPlayGames,
   orderedGameKeys,
+  gameName,
   gameSubtitle,
   gamePlayersText,
   parsePlayers,
@@ -18,9 +21,9 @@ import {
 
 // Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw).
 // Même fonctionnement que Fonctionnalités → Affichage. Pour chaque jeu : son état (Actif, Grisé avec le badge « Soon » et non cliquable, ou Masqué), sa place dans la liste
-// (glisser-déposer), son texte explicatif et le nombre de joueurs possible (« 4 » ou « 1-12 »), pour tous les pays à la fois. Tout est dans la table `play_games`
+// (glisser-déposer), son nom, son texte explicatif et le nombre de joueurs possible (« 4 » ou « 1-12 »), pour tous les pays à la fois. Tout est dans la table `play_games`
 // (voir bibamus-web/docs/DATABASE.md, « Liste des jeux de BibaPlay »). Les états et les places s'enregistrent tout de suite (au clic, ou au lâcher du bloc glissé) ;
-// le texte et le nombre de joueurs avec « Enregistrer » (ou Entrée). L'app voit les changements à sa prochaine ouverture de la liste. Le nombre de joueurs n'est pas
+// le nom, le texte et le nombre de joueurs avec « Enregistrer » (ou Entrée). L'app voit les changements à sa prochaine ouverture de la liste. Le nombre de joueurs n'est pas
 // encore utilisé par l'app (il sera construit après).
 
 const CARD = "#16273D";
@@ -59,7 +62,7 @@ function PhonePreview({ games }) {
             return (
               <div key={g.key} data-preview-game={g.key} data-grey={grey ? "1" : "0"} style={{ position: "relative" }}>
                 <div style={{ ...cardStyle, opacity: grey ? 0.55 : 1 }}>
-                  <div style={{ fontSize: "14px", fontWeight: 700, color: INK }}>{g.name}</div>
+                  <div style={{ fontSize: "14px", fontWeight: 700, color: INK }}>{gameName(games, g.key)}</div>
                   <div style={{ fontSize: "12px", color: MUTED, marginTop: "2px" }}>{gameSubtitle(games, g.key)}</div>
                 </div>
                 {grey && (
@@ -133,6 +136,46 @@ function DragHandle({ game, disabled, onStart, onEnd }) {
         ))}
       </svg>
     </span>
+  );
+}
+
+// Le nom d'un jeu : un champ qui montre le nom en cours (celui d'origine tant qu'on n'en a pas mis un autre), écrit comme un titre ; sa largeur suit son contenu. « Enregistrer »
+// n'apparaît que si le nom a changé ; Entrée enregistre, Échap annule. Vider le champ (ou remettre le nom d'origine) rend le nom d'origine.
+function NameField({ game, games, busy, onSave }) {
+  const current = gameName(games, game.key);
+  const [draft, setDraft] = useState(current);
+  useEffect(() => setDraft(current), [current]);
+  const dirty = draft.trim() !== current;
+  const save = async () => {
+    if (!dirty || busy) return;
+    // Champ vidé alors que le nom d'origine est déjà en place : rien à écrire, on remet seulement le nom.
+    const target = draft.trim() || game.name;
+    if (target === current) {
+      setDraft(current);
+      return;
+    }
+    const result = await onSave(game, draft);
+    if (result && result.game) setDraft(gameName({ [game.key]: result.game }, game.key));
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+      <input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+          if (e.key === "Escape") setDraft(current);
+        }}
+        maxLength={PLAY_GAME_NAME_MAX}
+        aria-label={`Nom de ${game.name}`}
+        style={{ ...inputStyle, width: `${Math.max(draft.length, 6) + 3}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "4px 10px" }}
+      />
+      {dirty && (
+        <button type="button" onClick={save} disabled={busy} style={primaryButton}>
+          Enregistrer
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -267,7 +310,7 @@ export function PlayGamesScreen() {
     const result = await write();
     setBusyKey(null);
     if (result.error) {
-      setActionError(`Impossible d'enregistrer ${what} de « ${game.name} » : ${result.error}`);
+      setActionError(`Impossible d'enregistrer ${what} de « ${gameName(games, game.key)} » : ${result.error}`);
       return result;
     }
     setGames((prev) => ({ ...prev, [game.key]: result.game }));
@@ -275,6 +318,7 @@ export function PlayGamesScreen() {
     return result;
   };
   const pick = (game, status) => run(game, () => savePlayGameStatus(game.key, status), "l'état");
+  const saveName = (game, text) => run(game, () => savePlayGameName(game.key, text), "le nom");
   const saveSubtitle = (game, text) => run(game, () => savePlayGameSubtitle(game.key, text), "le texte");
   const savePlayers = (game, text) => run(game, () => savePlayGamePlayers(game.key, text), "le nombre de joueurs");
 
@@ -306,7 +350,7 @@ export function PlayGamesScreen() {
     setMoving(true);
     const result = await reorderPlayGames(games, keys);
     if (result.error) {
-      setActionError(`Impossible de déplacer « ${game.name} » : ${result.error}`);
+      setActionError(`Impossible de déplacer « ${gameName(games, game.key)} » : ${result.error}`);
       if (result.partial) {
         const fresh = await loadPlayGames();
         if (fresh.games) setGames(fresh.games);
@@ -373,7 +417,7 @@ export function PlayGamesScreen() {
                     >
                       <DragHandle game={g} disabled={moving || busyKey !== null} onStart={startDrag} onEnd={endDrag} />
                       <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: "8px" }}>
-                        <span style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", color: INK }}>{g.name}</span>
+                        <NameField game={g} games={games} busy={busy} onSave={saveName} />
                         <SubtitleField game={g} games={games} busy={busy} onSave={saveSubtitle} />
                         <PlayersField game={g} games={games} busy={busy} onSave={savePlayers} />
                         {savedKey === g.key && <div role="status" style={{ fontSize: "12px", color: GREEN, fontWeight: 700 }}>Enregistré</div>}
