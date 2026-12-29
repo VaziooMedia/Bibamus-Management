@@ -1,0 +1,393 @@
+import React, { useState, useEffect } from "react";
+import { PageTitle } from "./PageTitle.jsx";
+import {
+  PLAY_GAMES,
+  PLAY_GAME_STATUSES,
+  PLAY_GAME_SUBTITLE_MAX,
+  loadPlayGames,
+  savePlayGameStatus,
+  savePlayGameSubtitle,
+  savePlayGamePlayers,
+  reorderPlayGames,
+  orderedGameKeys,
+  gameSubtitle,
+  gamePlayersText,
+  parsePlayers,
+  formatPlayers,
+} from "../data/playGames.js";
+
+// Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw).
+// Même fonctionnement que Fonctionnalités → Affichage. Pour chaque jeu : son état (Actif, Grisé avec le badge « Soon » et non cliquable, ou Masqué), sa place dans la liste
+// (glisser-déposer), son texte explicatif et le nombre de joueurs possible (« 4 » ou « 1-12 »), pour tous les pays à la fois. Tout est dans la table `play_games`
+// (voir bibamus-web/docs/DATABASE.md, « Liste des jeux de BibaPlay »). Les états et les places s'enregistrent tout de suite (au clic, ou au lâcher du bloc glissé) ;
+// le texte et le nombre de joueurs avec « Enregistrer » (ou Entrée). L'app voit les changements à sa prochaine ouverture de la liste. Le nombre de joueurs n'est pas
+// encore utilisé par l'app (il sera construit après).
+
+const CARD = "#16273D";
+const BORDER = "#28405C";
+const INK = "#F2F2E8";
+const MUTED = "#8792A6";
+const GREEN = "#39FF66";
+const RED = "#FF3B4E";
+const BG = "#0D1B2A";
+const PAPER = "#08131F";
+
+const inputStyle = { boxSizing: "border-box", padding: "7px 10px", borderRadius: "8px", border: `2px solid ${BORDER}`, background: BG, color: INK, fontSize: "13px" };
+const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", padding: "7px 12px", fontWeight: 700, fontSize: "12px", color: BG, cursor: "pointer", flexShrink: 0 };
+
+// État d'un jeu : celui de la table, sinon celui que l'app affiche par défaut quand la ligne manque.
+const statusOf = (games, key) => (games[key] && games[key].status) || (PLAY_GAMES.find((g) => g.key === key) || {}).fallback || "active";
+
+// Aperçu en petit de la liste des jeux de l'app, dans l'état réglé : jeux masqués absents, jeux grisés assombris avec « Soon », puis la carte « D'autres jeux » (fixe, en dernier).
+function PhonePreview({ games }) {
+  const shown = orderedGameKeys(games)
+    .map((k) => PLAY_GAMES.find((g) => g.key === k))
+    .filter((g) => statusOf(games, g.key) !== "hidden");
+  const cardStyle = { background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "14px 16px", boxSizing: "border-box" };
+  return (
+    <div>
+      <div style={{ fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "6px" }}>Aperçu de la liste (téléphone)</div>
+      <div style={{ width: "100%", maxWidth: "390px", boxSizing: "border-box", background: PAPER, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "20px" }}>
+        <div style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "22px", marginBottom: "6px" }}>
+          <span style={{ color: INK }}>Biba</span>
+          <span style={{ color: GREEN }}>Play</span>
+        </div>
+        <p style={{ margin: "0 0 16px", fontSize: "12px", color: MUTED }}>Jeux et défis autour d'un verre, entre amis.</p>
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          {shown.map((g) => {
+            const grey = statusOf(games, g.key) !== "active";
+            return (
+              <div key={g.key} data-preview-game={g.key} data-grey={grey ? "1" : "0"} style={{ position: "relative" }}>
+                <div style={{ ...cardStyle, opacity: grey ? 0.55 : 1 }}>
+                  <div style={{ fontSize: "14px", fontWeight: 700, color: INK }}>{g.name}</div>
+                  <div style={{ fontSize: "12px", color: MUTED, marginTop: "2px" }}>{gameSubtitle(games, g.key)}</div>
+                </div>
+                {grey && (
+                  <span style={{ position: "absolute", top: "-7px", right: "12px", background: BORDER, color: "#ef007c", fontSize: "9px", fontWeight: 700, letterSpacing: "0.04em", padding: "3px 8px", borderRadius: "999px" }}>Soon</span>
+                )}
+              </div>
+            );
+          })}
+          <div data-preview-more style={{ ...cardStyle, opacity: 0.5 }}>
+            <div style={{ fontSize: "14px", fontWeight: 700, color: INK }}>D'autres jeux</div>
+            <div style={{ fontSize: "12px", color: MUTED, marginTop: "2px" }}>Bientôt</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Les trois états d'un jeu : un choix à la fois.
+function StatusChoice({ game, current, busy, onPick }) {
+  return (
+    <div role="radiogroup" aria-label={`État de ${game.name}`} style={{ display: "inline-flex", border: `2px solid ${BORDER}`, borderRadius: "10px", overflow: "hidden", flexShrink: 0 }}>
+      {PLAY_GAME_STATUSES.map((s) => {
+        const selected = current === s.value;
+        return (
+          <button
+            key={s.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={busy}
+            title={s.help}
+            onClick={() => !selected && onPick(s.value)}
+            style={{
+              border: "none",
+              padding: "8px 14px",
+              fontWeight: 700,
+              fontSize: "12.5px",
+              cursor: busy ? "wait" : selected ? "default" : "pointer",
+              background: selected ? s.color : "transparent",
+              color: selected ? BG : INK,
+            }}
+          >
+            {s.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// La poignée de glisser-déposer d'un bloc : on l'attrape pour le déplacer dans la liste (l'image glissée est le bloc entier).
+function DragHandle({ game, disabled, onStart, onEnd }) {
+  return (
+    <span
+      data-drag-handle={game.key}
+      role="img"
+      aria-label={`Déplacer ${game.name}`}
+      title={disabled ? undefined : "Glisser pour changer la place"}
+      draggable={!disabled}
+      onDragStart={(e) => onStart(e, game)}
+      onDragEnd={onEnd}
+      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "26px", height: "40px", flexShrink: 0, cursor: disabled ? "default" : "grab", opacity: disabled ? 0.35 : 1, touchAction: "none" }}
+    >
+      <svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true">
+        {[3, 11, 19].map((y) => (
+          <g key={y} fill={MUTED}>
+            <circle cx="3.5" cy={y} r="2" />
+            <circle cx="10.5" cy={y} r="2" />
+          </g>
+        ))}
+      </svg>
+    </span>
+  );
+}
+
+// Le texte explicatif d'un jeu : un champ qui montre le texte en cours (celui d'origine tant qu'on n'en a pas mis un autre). « Enregistrer » n'apparaît que
+// si le texte a changé ; Entrée enregistre, Échap annule. Vider le champ (ou remettre le texte d'origine) rend le texte d'origine.
+function SubtitleField({ game, games, busy, onSave }) {
+  const current = gameSubtitle(games, game.key);
+  const [draft, setDraft] = useState(current);
+  useEffect(() => setDraft(current), [current]);
+  const dirty = draft.trim() !== current;
+  const save = async () => {
+    if (!dirty || busy) return;
+    // Champ vidé alors que le texte d'origine est déjà en place : rien à écrire, on remet seulement le texte.
+    const target = draft.trim() || game.subtitle;
+    if (target === current) {
+      setDraft(current);
+      return;
+    }
+    const result = await onSave(game, draft);
+    if (result && result.game) setDraft(gameSubtitle({ [game.key]: result.game }, game.key));
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%", minWidth: 0, maxWidth: "400px" }}>
+      <input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+          if (e.key === "Escape") setDraft(current);
+        }}
+        maxLength={PLAY_GAME_SUBTITLE_MAX}
+        placeholder={game.subtitle}
+        aria-label={`Texte explicatif de ${game.name}`}
+        style={{ ...inputStyle, flex: "1 1 auto", minWidth: 0 }}
+      />
+      {dirty && (
+        <button type="button" onClick={save} disabled={busy} style={primaryButton}>
+          Enregistrer
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Le nombre de joueurs possible : « 4 » (nombre fixe) ou « 1-12 » (de 1 à 12) ; vide = non précisé. La largeur du champ suit son contenu. « Enregistrer » n'apparaît que si
+// la valeur a changé ; Entrée enregistre, Échap annule ; une valeur illisible est refusée avec une courte phrase.
+function PlayersField({ game, games, busy, onSave }) {
+  const current = gamePlayersText(games, game.key);
+  const [draft, setDraft] = useState(current);
+  const [problem, setProblem] = useState(null);
+  useEffect(() => {
+    setDraft(current);
+    setProblem(null);
+  }, [current]);
+  const dirty = draft.trim() !== current;
+  const save = async () => {
+    if (!dirty || busy) return;
+    const parsed = parsePlayers(draft);
+    if (parsed.error) {
+      setProblem(parsed.error);
+      return;
+    }
+    // Ex. « 1 - 12 » alors que « 1-12 » est déjà en place : rien à écrire, on remet seulement le texte.
+    if (formatPlayers(parsed.min, parsed.max) === current) {
+      setDraft(current);
+      setProblem(null);
+      return;
+    }
+    setProblem(null);
+    const result = await onSave(game, draft);
+    if (result && result.game) setDraft(gamePlayersText({ [game.key]: result.game }, game.key));
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>
+        Joueurs
+        <input
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setProblem(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") {
+              setDraft(current);
+              setProblem(null);
+            }
+          }}
+          maxLength={7}
+          inputMode="numeric"
+          aria-label={`Nombre de joueurs de ${game.name}`}
+          style={{ ...inputStyle, width: `${Math.max(draft.length, 3) + 3}ch`, textAlign: "center" }}
+        />
+      </label>
+      {dirty && (
+        <button type="button" onClick={save} disabled={busy} style={primaryButton}>
+          Enregistrer
+        </button>
+      )}
+      {problem && (
+        <span role="alert" style={{ color: RED, fontSize: "12px" }}>
+          {problem}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function PlayGamesScreen() {
+  const [games, setGames] = useState(null); // { [clé]: ligne } | null
+  const [loadError, setLoadError] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [busyKey, setBusyKey] = useState(null);
+  const [savedKey, setSavedKey] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const [dragKey, setDragKey] = useState(null); // bloc en cours de glissement
+  const [overKey, setOverKey] = useState(null); // bloc survolé : le trait vert montre où il ira
+
+  useEffect(() => {
+    loadPlayGames().then((r) => {
+      if (r.error) setLoadError(r.error);
+      else setGames(r.games);
+    });
+  }, []);
+
+  // Une écriture d'une ligne : renvoie le résultat pour que le champ se remette au texte enregistré.
+  const run = async (game, write, what) => {
+    setBusyKey(game.key);
+    setActionError(null);
+    setSavedKey(null);
+    const result = await write();
+    setBusyKey(null);
+    if (result.error) {
+      setActionError(`Impossible d'enregistrer ${what} de « ${game.name} » : ${result.error}`);
+      return result;
+    }
+    setGames((prev) => ({ ...prev, [game.key]: result.game }));
+    setSavedKey(game.key);
+    return result;
+  };
+  const pick = (game, status) => run(game, () => savePlayGameStatus(game.key, status), "l'état");
+  const saveSubtitle = (game, text) => run(game, () => savePlayGameSubtitle(game.key, text), "le texte");
+  const savePlayers = (game, text) => run(game, () => savePlayGamePlayers(game.key, text), "le nombre de joueurs");
+
+  // Glisser-déposer : le bloc lâché prend la place du bloc survolé (les autres se décalent). Si une des écritures échoue alors que d'autres sont passées,
+  // on relit la table pour afficher l'état réel.
+  const startDrag = (e, game) => {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", game.key); // Firefox ne lance le glissement qu'avec une donnée
+    const rowEl = e.currentTarget.closest("[data-game-row]");
+    if (rowEl) e.dataTransfer.setDragImage(rowEl, 20, 20);
+    setDragKey(game.key);
+    setActionError(null);
+    setSavedKey(null);
+  };
+  const endDrag = () => {
+    setDragKey(null);
+    setOverKey(null);
+  };
+  const dropOn = async (targetKey) => {
+    const fromKey = dragKey;
+    endDrag();
+    if (!fromKey || fromKey === targetKey) return;
+    const keys = orderedGameKeys(games);
+    const from = keys.indexOf(fromKey);
+    const to = keys.indexOf(targetKey);
+    if (from < 0 || to < 0) return;
+    keys.splice(to, 0, keys.splice(from, 1)[0]);
+    const game = PLAY_GAMES.find((g) => g.key === fromKey);
+    setMoving(true);
+    const result = await reorderPlayGames(games, keys);
+    if (result.error) {
+      setActionError(`Impossible de déplacer « ${game.name} » : ${result.error}`);
+      if (result.partial) {
+        const fresh = await loadPlayGames();
+        if (fresh.games) setGames(fresh.games);
+      }
+      setMoving(false);
+      return;
+    }
+    setGames((prev) => {
+      const next = { ...prev };
+      result.games.forEach((row) => {
+        next[row.game_key] = row;
+      });
+      return next;
+    });
+    setSavedKey(fromKey);
+    setMoving(false);
+  };
+
+  const missing = games ? PLAY_GAMES.filter((g) => !games[g.key]) : [];
+  const orderedGames = games ? orderedGameKeys(games).map((k) => PLAY_GAMES.find((g) => g.key === k)) : [];
+
+  return (
+    <div>
+      <PageTitle>BibaPlay</PageTitle>
+
+      <div style={{ marginTop: "22px" }}>
+        {loadError ? (
+          <p role="alert" style={{ color: RED, fontSize: "13px" }}>Impossible de charger les jeux : {loadError}</p>
+        ) : !games ? (
+          <p style={{ color: MUTED }}>Chargement...</p>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "28px", alignItems: "flex-start", maxWidth: "1100px" }}>
+            <div style={{ flex: "1 1 560px", minWidth: 0 }}>
+              {missing.length > 0 && (
+                <p role="alert" style={{ color: RED, fontSize: "13px", margin: "0 0 12px" }}>
+                  Jeux introuvables dans la table play_games : {missing.map((g) => g.name).join(", ")}. L'app les affiche dans leur état d'origine.
+                </p>
+              )}
+              {actionError && (
+                <p role="alert" style={{ color: RED, fontSize: "13px", margin: "0 0 12px" }}>{actionError}</p>
+              )}
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {orderedGames.map((g, index) => {
+                  // Le trait vert (hors du bloc, sans décaler la liste) : au-dessus si le bloc glissé vient d'en dessous, en dessous s'il vient d'au-dessus.
+                  const dragIndex = dragKey ? orderedGames.findIndex((x) => x.key === dragKey) : -1;
+                  const showLine = dragKey && overKey === g.key && dragKey !== g.key;
+                  const line = showLine ? (index < dragIndex ? `0 -4px 0 0 ${GREEN}` : `0 4px 0 0 ${GREEN}`) : "none";
+                  const busy = busyKey === g.key || moving;
+                  return (
+                    <div
+                      key={g.key}
+                      data-game-row={g.key}
+                      onDragOver={(e) => {
+                        if (!dragKey || dragKey === g.key) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (overKey !== g.key) setOverKey(g.key);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        dropOn(g.key);
+                      }}
+                      style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "12px 16px 12px 10px", opacity: dragKey === g.key ? 0.45 : 1, boxShadow: line }}
+                    >
+                      <DragHandle game={g} disabled={moving || busyKey !== null} onStart={startDrag} onEnd={endDrag} />
+                      <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: "8px" }}>
+                        <span style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", color: INK }}>{g.name}</span>
+                        <SubtitleField game={g} games={games} busy={busy} onSave={saveSubtitle} />
+                        <PlayersField game={g} games={games} busy={busy} onSave={savePlayers} />
+                        {savedKey === g.key && <div role="status" style={{ fontSize: "12px", color: GREEN, fontWeight: 700 }}>Enregistré</div>}
+                      </div>
+                      <StatusChoice game={g} current={statusOf(games, g.key)} busy={busy} onPick={(status) => pick(g, status)} />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <PhonePreview games={games} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

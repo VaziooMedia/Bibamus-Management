@@ -13,6 +13,7 @@ import { FlashScreen } from "./components/FlashScreen.jsx";
 import { ComingSoon } from "./components/ComingSoon.jsx";
 import { MarketingScreen } from "./components/MarketingScreen.jsx";
 import { HomeTilesScreen } from "./components/HomeTilesScreen.jsx";
+import { PlayGamesScreen } from "./components/PlayGamesScreen.jsx";
 import { DataBaseOverviewScreen } from "./components/DataBaseOverviewScreen.jsx";
 import { CollaboratorsScreen } from "./components/CollaboratorsScreen.jsx";
 import { UsersScreen } from "./components/UsersScreen.jsx";
@@ -165,9 +166,9 @@ export default function App() {
       {screen === "shops" && <ShopsScreen myUserId={myUserId} />}
       {screen === "events" && <EventsScreen myUserId={myUserId} />}
       {screen === "flash" && <FlashScreen myUserId={myUserId} />}
-      {/* BibaClub, BibaPlay, BibaMeet, BibaCare, BibaRound, BibaJob : pages vides, prêtes pour plus tard. */}
+      {/* BibaClub, BibaMeet, BibaCare, BibaRound, BibaJob : pages vides, prêtes pour plus tard (BibaPlay : la liste des jeux, PlayGamesScreen). */}
       {screen === "club" && <ComingSoon title="BibaClub" />}
-      {screen === "play" && <ComingSoon title="BibaPlay" />}
+      {screen === "play" && <PlayGamesScreen />}
       {screen === "meet" && <ComingSoon title="BibaMeet" />}
       {screen === "care" && <ComingSoon title="BibaCare" />}
       {screen === "round" && <ComingSoon title="BibaRound" />}
