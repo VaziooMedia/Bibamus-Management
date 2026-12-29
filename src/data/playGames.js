@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient.js";
 
-/* ---------------- JEUX DE BIBAPLAY (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw) ----------------
+/* ---------------- JEUX DE BIBAPLAY (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw, The Fortune Wheel) ----------------
    Table `play_games` (voir docs/DATABASE.md de bibamus-web, « Liste des jeux de BibaPlay ») : une ligne par jeu. Lecture : tout compte connecté
    (l'app l'utilise pour dessiner la liste des jeux) ; modification : rôles admin et super_admin seulement (règle `play_games_admin_update`).
    Chaque ligne règle l'état du jeu (`status`), sa place dans la liste (`sort_order`, 1 = en haut ; changé par glisser-déposer dans la page), son nom (`name`, vide = celui
@@ -15,6 +15,8 @@ export const PLAY_GAMES = [
   { key: "spin", name: "The Lucky Spin", subtitle: "La flèche ou la bouteille choisit au hasard", fallback: "active" },
   { key: "dice", name: "The Dice Roll", subtitle: "Lance jusqu'à 9 dés, le total s'affiche", fallback: "active" },
   { key: "numbers", name: "The Number Draw", subtitle: "Tire jusqu'à 9 numéros au hasard", fallback: "active" },
+  // The Fortune Wheel : masqué tant que la table ne le dit pas actif (il a besoin de roulettes créées plus bas sur la page, table `play_wheels`).
+  { key: "fortune", name: "The Fortune Wheel", subtitle: "Choisis un thème, la roue décide", fallback: "hidden" },
 ];
 
 export const PLAY_GAME_STATUSES = [

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { PageTitle } from "./PageTitle.jsx";
+import { FortuneWheelsSection } from "./FortuneWheelsSection.jsx";
 import {
   PLAY_GAMES,
   PLAY_GAME_STATUSES,
@@ -19,7 +20,8 @@ import {
   formatPlayers,
 } from "../data/playGames.js";
 
-// Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw).
+// Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw, The Fortune Wheel), puis, plus bas,
+// les roulettes de The Fortune Wheel (FortuneWheelsSection, table `play_wheels`).
 // Même fonctionnement que Fonctionnalités → Affichage. Pour chaque jeu : son état (Actif, Grisé avec le badge « Soon » et non cliquable, ou Masqué), sa place dans la liste
 // (glisser-déposer), son nom, son texte explicatif et le nombre de joueurs possible (« 4 » ou « 1-12 »), pour tous les pays à la fois. Tout est dans la table `play_games`
 // (voir bibamus-web/docs/DATABASE.md, « Liste des jeux de BibaPlay »). Les états et les places s'enregistrent tout de suite (au clic, ou au lâcher du bloc glissé) ;
@@ -428,6 +430,14 @@ export function PlayGamesScreen() {
           </div>
         )}
       </div>
+
+      {games && (
+        <div style={{ maxWidth: "1100px" }}>
+          <div style={{ maxWidth: "720px" }}>
+            <FortuneWheelsSection gameTitle={gameName(games, "fortune")} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
