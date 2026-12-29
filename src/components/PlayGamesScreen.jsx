@@ -295,7 +295,7 @@ export function PlayGamesScreen() {
   const [dragKey, setDragKey] = useState(null); // bloc en cours de glissement
   const [overKey, setOverKey] = useState(null); // bloc survolé : le trait vert montre où il ira
   const [wheelPage, setWheelPage] = useState(null); // la page d'une roulette ouverte : { wheel (vide = neuve), wheels (les roulettes de la liste) } | null
-  const [wheelBack, setWheelBack] = useState({ savedId: null, scrollTo: null }); // au retour de la page : la roulette enregistrée, et ce qu'on remet à l'écran
+  const [wheelBack, setWheelBack] = useState(null); // au retour de la page : ce qu'on remet à l'écran (le bloc de la roulette, ou « section »)
 
   useEffect(() => {
     loadPlayGames().then((r) => {
@@ -380,12 +380,8 @@ export function PlayGamesScreen() {
         key={wheelPage.wheel ? wheelPage.wheel.id : "new"}
         wheel={wheelPage.wheel}
         wheels={wheelPage.wheels}
-        onClose={() => {
-          setWheelBack({ savedId: null, scrollTo: wheelPage.wheel ? wheelPage.wheel.id : "section" });
-          setWheelPage(null);
-        }}
-        onSaved={(row) => {
-          setWheelBack({ savedId: row.id, scrollTo: row.id });
+        onClose={(id) => {
+          setWheelBack(id || "section");
           setWheelPage(null);
         }}
       />
@@ -456,7 +452,7 @@ export function PlayGamesScreen() {
       {games && (
         <div style={{ maxWidth: "1100px" }}>
           <div style={{ maxWidth: "720px" }}>
-            <FortuneWheelsSection gameTitle={gameName(games, "fortune")} savedId={wheelBack.savedId} scrollTo={wheelBack.scrollTo} onOpenPage={(wheel, wheels) => setWheelPage({ wheel, wheels })} />
+            <FortuneWheelsSection gameTitle={gameName(games, "fortune")} scrollTo={wheelBack} onOpenPage={(wheel, wheels) => setWheelPage({ wheel, wheels })} />
           </div>
         </div>
       )}

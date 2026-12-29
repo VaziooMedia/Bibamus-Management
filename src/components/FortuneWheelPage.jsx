@@ -1,21 +1,23 @@
 import React, { useState, useRef, useEffect } from "react";
 import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
 import { PageTitle } from "./PageTitle.jsx";
-import { WheelPreview, BORDER, INK, MUTED, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
+import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
 // La page d'une roulette (création et modification), ouverte depuis le bloc de la roulette (le crayon) ou depuis « + Nouvelle roulette », dans Fonctionnalités → BibaPlay → Roulettes.
 // Même principe que la page d'une anecdote BibaFlash : « ← Retour » en haut, titre de la page, formulaire, « Enregistrer » et « Annuler ». Le titre (le thème) et les tranches
 // (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter ; de 2 à 24) se règlent ici ; l'aperçu de la roue se met à jour en tapant. L'état (Actif / Masqué), la place
 // et la suppression restent sur le bloc de la liste.
 // `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
-// `onClose()` : retour à la liste sans rien enregistrer ; `onSaved(row)` : enregistré, retour à la liste.
+// Après « Enregistrer » ou « Créer », on RESTE sur la page (« Enregistré » s'affiche) ; une roulette qui vient d'être créée devient une roulette à modifier (titre de la page, « Enregistrer »).
+// `onClose(id)` : retour à la liste (« ← Retour à BibaPlay » ou « Annuler »), avec l'identifiant de la roulette (vide si elle n'a jamais été créée) pour la remettre à l'écran.
 
 const linkButton = { background: "none", border: "none", color: "#00C8FF", fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0 };
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const bigPrimary = { ...primaryButton, padding: "10px 18px", fontSize: "13px" };
 const labelStyle = { fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "6px", display: "block" };
 
-export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
+export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose }) {
+  const [wheel, setWheel] = useState(openedWheel); // la roulette telle qu'elle est enregistrée ; vide tant qu'une roulette neuve n'est pas créée
   const isNew = !wheel;
   const initialTitle = wheel ? wheel.title : "";
   const initialSlices = wheel ? wheel.slices : Array(WHEEL_NEW_SLICES).fill("");
@@ -23,6 +25,7 @@ export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
   const [slices, setSlices] = useState(initialSlices);
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const focusIndex = useRef(null);
   const inputRefs = useRef([]);
 
@@ -40,7 +43,7 @@ export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
   const close = () => {
     if (saving) return;
     if (hasChanges && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
-    onClose();
+    onClose(wheel ? wheel.id : null);
   };
   const save = async () => {
     if (saving || !dirty) return;
@@ -50,6 +53,7 @@ export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
       return;
     }
     setProblem(null);
+    setJustSaved(false);
     setSaving(true);
     const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, checked);
     setSaving(false);
@@ -57,7 +61,11 @@ export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
       setProblem(isNew ? `Impossible de créer la roulette : ${result.error}` : `Impossible d'enregistrer la roulette : ${result.error}`);
       return;
     }
-    onSaved(result.wheel);
+    // On reste sur la page : les champs reprennent le texte enregistré (nettoyé de ses espaces) et la roulette est désormais une roulette à modifier.
+    setWheel(result.wheel);
+    setTitle(result.wheel.title);
+    setSlices(result.wheel.slices);
+    setJustSaved(true);
   };
   const keys = (e) => {
     if (e.key === "Enter") {
@@ -69,17 +77,20 @@ export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
   const setSlice = (i, value) => {
     setSlices((prev) => prev.map((s, idx) => (idx === i ? value : s)));
     setProblem(null);
+    setJustSaved(false);
   };
   const addSlice = () => {
     if (slices.length >= WHEEL_SLICES_MAX) return;
     focusIndex.current = slices.length;
     setSlices((prev) => [...prev, ""]);
     setProblem(null);
+    setJustSaved(false);
   };
   const removeSlice = (i) => {
     if (slices.length <= WHEEL_SLICES_MIN) return;
     setSlices((prev) => prev.filter((_, idx) => idx !== i));
     setProblem(null);
+    setJustSaved(false);
   };
 
   return (
@@ -101,6 +112,7 @@ export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
             onChange={(e) => {
               setTitle(e.target.value);
               setProblem(null);
+              setJustSaved(false);
             }}
             onKeyDown={keys}
             maxLength={WHEEL_TITLE_MAX}
@@ -162,6 +174,11 @@ export function FortuneWheelPage({ wheel, wheels, onClose, onSaved }) {
             <button type="button" onClick={close} disabled={saving} style={ghostButton}>
               Annuler
             </button>
+            {justSaved && (
+              <span role="status" style={{ fontSize: "12.5px", color: GREEN, fontWeight: 700 }}>
+                Enregistré
+              </span>
+            )}
           </div>
         </div>
 

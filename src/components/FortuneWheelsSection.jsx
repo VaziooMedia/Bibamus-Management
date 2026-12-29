@@ -8,7 +8,7 @@ import { WheelStatusChoice, DragHandle, CARD, BORDER, INK, MUTED, GREEN, RED, pr
 // sur une page à part (FortuneWheelPage.jsx), ouverte par le crayon du bloc ou par « + Nouvelle roulette » (`onOpenPage(roulette ou null, roulettes)`).
 // Tout est dans la table `play_wheels` (voir bibamus-web/docs/DATABASE.md, « Les roulettes de The Fortune Wheel »). L'état et la place s'enregistrent tout de suite. L'app voit les
 // changements à sa prochaine ouverture du jeu.
-// `savedId` : la roulette qu'on vient d'enregistrer sur la page (« Enregistré » sous son bloc). `scrollTo` : au retour de la page, le bloc (identifiant) ou la section (« section ») à remettre à l'écran.
+// `scrollTo` : au retour de la page d'une roulette, le bloc (identifiant) ou la section (« section ») à remettre à l'écran.
 
 // Un bloc de roulette : poignée, titre, nombre de tranches, état, crayon (ouvre la page), croix (supprime, avec confirmation).
 function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus, onDelete, onHandleStart, onHandleEnd, onDragOver, onDrop }) {
@@ -62,12 +62,12 @@ function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus
 }
 
 // `gameTitle` : le nom du jeu tel qu'il est réglé plus haut sur la page (par défaut « The Fortune Wheel »).
-export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel", onOpenPage, savedId: initialSavedId = null, scrollTo = null }) {
+export function FortuneWheelsSection({ gameTitle = "The Fortune Wheel", onOpenPage, scrollTo = null }) {
   const [wheels, setWheels] = useState(null); // [lignes dans l'ordre] | null
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busyId, setBusyId] = useState(null);
-  const [savedId, setSavedId] = useState(initialSavedId);
+  const [savedId, setSavedId] = useState(null);
   const [moving, setMoving] = useState(false);
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);
