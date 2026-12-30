@@ -167,12 +167,12 @@ export default function App() {
       {screen === "events" && <EventsScreen myUserId={myUserId} />}
       {screen === "flash" && <FlashScreen myUserId={myUserId} />}
       {/* BibaClub, BibaMeet, BibaCare, BibaRound, BibaJob : pages vides, prêtes pour plus tard (BibaPlay : la liste des jeux, PlayGamesScreen). */}
-      {screen === "club" && <ComingSoon title="BibaClub" />}
+      {screen === "club" && <ComingSoon title="BibaClub" twoTone />}
       {screen === "play" && <PlayGamesScreen />}
-      {screen === "meet" && <ComingSoon title="BibaMeet" />}
-      {screen === "care" && <ComingSoon title="BibaCare" />}
-      {screen === "round" && <ComingSoon title="BibaRound" />}
-      {screen === "job" && <ComingSoon title="BibaJob" />}
+      {screen === "meet" && <ComingSoon title="BibaMeet" twoTone />}
+      {screen === "care" && <ComingSoon title="BibaCare" twoTone />}
+      {screen === "round" && <ComingSoon title="BibaRound" twoTone />}
+      {screen === "job" && <ComingSoon title="BibaJob" twoTone />}
       {screen === "officialStories" && <OfficialStoriesScreen myUserId={myUserId} />}
       {screen === "brands" && (
         <BrandsScreen initialBrandId={viewedClaimEntity?.type === "brand" ? viewedClaimEntity.id : null} onInitialBrandOpened={() => setViewedClaimEntity(null)} myUserId={myUserId} />

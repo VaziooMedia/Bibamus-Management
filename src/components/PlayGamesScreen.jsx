@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { PageTitle } from "./PageTitle.jsx";
+import { BibaName } from "./BibaName.jsx";
 import { NavIcon } from "./icons.jsx";
 import { FortuneWheelGamePage } from "./FortuneWheelGamePage.jsx";
 import {
@@ -400,7 +401,7 @@ export function PlayGamesScreen() {
 
   return (
     <div>
-      <PageTitle>BibaPlay</PageTitle>
+      <PageTitle><BibaName name="BibaPlay" /></PageTitle>
 
       <div style={{ marginTop: "22px" }}>
         {loadError ? (
