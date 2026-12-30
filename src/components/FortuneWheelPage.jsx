@@ -8,6 +8,8 @@ import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryBu
 // (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter ; de 2 à 24) se règlent ici, ainsi que la taille du texte des tranches (un curseur sous l'aperçu, de 50 à 100 %) ;
 // l'aperçu de la roue se met à jour en tapant et en réglant la taille. L'état (Actif / Masqué), la place
 // et la suppression restent sur le bloc de la liste.
+// Les cases du titre et des tranches montrent en grisé le nombre de caractères permis (le grisé s'efface à la première frappe) ; « Tranches (6) » dit le nombre de tranches, avec « Maximum 24 tranches » ;
+// les sous-titres « Titre » et « Tranches » portent un petit triangle vert fluo devant (SubTitle).
 // `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
 // Après « Enregistrer » ou « Créer », on RESTE sur la page (« Enregistré » s'affiche) ; une roulette qui vient d'être créée devient une roulette à modifier (titre de la page, « Enregistrer »).
 // `backLabel` : le nom du jeu (la page du jeu est la page d'avant). `onClose(id)` : retour à la page du jeu (« ← Retour à <le jeu> » ou « Annuler »), avec l'identifiant de la roulette (vide si elle n'a jamais été créée) pour la remettre à l'écran.
@@ -16,6 +18,18 @@ const linkButton = { background: "none", border: "none", color: "#00C8FF", fontW
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const bigPrimary = { ...primaryButton, padding: "10px 18px", fontSize: "13px" };
 const labelStyle = { fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "6px", display: "block" };
+const subTitleStyle = { fontSize: "13px", color: INK, fontWeight: 700, display: "flex", alignItems: "center", gap: "7px" }; // un sous-titre de la page : en clair, avec le triangle vert devant
+const CHARS_HINT = `${WHEEL_TITLE_MAX} caractères max.`; // le grisé de la case du titre
+const SLICE_HINT = `${WHEEL_SLICE_MAX} caractères max.`; // le grisé d'une case de tranche
+
+// Le petit triangle vert fluo (pointe vers la droite) devant un sous-titre.
+function SubTitleArrow() {
+  return (
+    <svg data-subtitle-arrow width="8" height="10" viewBox="0 0 8 10" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M1.2 1.2 L6.8 5 L1.2 8.8 Z" fill={GREEN} stroke={GREEN} strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabel = "The Fortune Wheel" }) {
   const [wheel, setWheel] = useState(openedWheel); // la roulette telle qu'elle est enregistrée ; vide tant qu'une roulette neuve n'est pas créée
@@ -99,14 +113,16 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
 
   return (
     <div data-fortune-page={isNew ? "new" : wheel.id}>
+      <style>{`[data-fortune-page] input::placeholder { color: ${MUTED}; opacity: 0.75; }`}</style>
       <button type="button" onClick={close} style={{ ...linkButton, marginBottom: "14px" }}>
         ← Retour à {backLabel}
       </button>
-      <PageTitle>{isNew ? "Nouvelle roulette" : "Modifier la roulette"}</PageTitle>
+      <PageTitle>{isNew ? "Nouvelle roulette" : "Éditer la roulette"}</PageTitle>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", marginTop: "22px", alignItems: "flex-start" }}>
         <div style={{ flex: "1 1 420px", maxWidth: "560px", minWidth: 0 }}>
-          <label style={labelStyle} htmlFor="fortune-wheel-title">
+          <label style={{ ...subTitleStyle, marginBottom: "6px" }} htmlFor="fortune-wheel-title">
+            <SubTitleArrow />
             Titre
           </label>
           <input
@@ -120,12 +136,19 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
             }}
             onKeyDown={keys}
             maxLength={WHEEL_TITLE_MAX}
+            placeholder={CHARS_HINT}
             aria-label="Titre de la roulette"
-            style={{ ...inputStyle, width: `${Math.max(title.length, 12) + 4}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
+            style={{ ...inputStyle, width: `${(title.length === 0 ? CHARS_HINT.length : Math.max(title.length, 12)) + 4}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
           />
 
-          <p style={{ ...labelStyle, margin: "20px 0 6px" }}>
-            Tranches <span data-slice-count>{slices.length}</span>
+          <p style={{ ...subTitleStyle, margin: "20px 0 6px" }}>
+            <SubTitleArrow />
+            <span>
+              Tranches (<span data-slice-count>{slices.length}</span>)
+            </span>
+            <span data-slice-max style={{ fontSize: "12px", color: MUTED, fontWeight: 400 }}>
+              Maximum {WHEEL_SLICES_MAX} tranches
+            </span>
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 8px", alignItems: "center" }}>
             {slices.map((text, i) => (
@@ -138,8 +161,9 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
                   onChange={(e) => setSlice(i, e.target.value)}
                   onKeyDown={keys}
                   maxLength={WHEEL_SLICE_MAX}
+                  placeholder={SLICE_HINT}
                   aria-label={`Tranche ${i + 1}`}
-                  style={{ border: "none", outline: "none", background: "transparent", color: INK, fontSize: "13px", padding: "6px 4px 6px 9px", width: `${Math.max(text.length, 6) + 2}ch`, maxWidth: "240px" }}
+                  style={{ border: "none", outline: "none", background: "transparent", color: INK, fontSize: "13px", padding: "6px 4px 6px 9px", width: `${(text.length === 0 ? SLICE_HINT.length : Math.max(text.length, 6)) + 2}ch`, maxWidth: "240px" }}
                 />
                 <button
                   type="button"
