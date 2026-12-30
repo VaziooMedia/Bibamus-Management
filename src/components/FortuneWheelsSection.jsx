@@ -31,7 +31,7 @@ function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus
         </div>
       </div>
       <WheelStatusChoice wheel={wheel} busy={busy} onPick={(status) => onStatus(wheel, status)} />
-      <button type="button" data-open-wheel={wheel.id} onClick={() => onOpen(wheel)} disabled={anyBusy} aria-label={`Modifier ${wheel.title}`} title="Modifier la roulette" style={{ ...iconButton, display: "inline-flex" }}>
+      <button type="button" data-open-wheel={wheel.id} onClick={() => onOpen(wheel)} disabled={anyBusy} aria-label={`Modifier ${wheel.title}`} title="Éditer la roulette" style={{ ...iconButton, display: "inline-flex" }}>
         <NavIcon name="pencil" size={17} color={MUTED} />
       </button>
       {confirming ? (
