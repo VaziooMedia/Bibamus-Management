@@ -14,7 +14,7 @@ export const HOME_TILES = [
   { key: "cal", name: "Cal", subtitle: "Agenda des events autour de vous", hasScreen: true, fallback: "soon" },
   { key: "play", name: "Play", subtitle: "Jeux et défis autour d'un verre", hasScreen: true, fallback: "soon" },
   { key: "meet", name: "Meet", subtitle: "Découvrir et rencontrer des Bibax", hasScreen: true, fallback: "soon" },
-  { key: "care", name: "Care", subtitle: "Suivi santé", hasScreen: false, fallback: "soon" },
+  { key: "care", name: "Care", subtitle: "Suivi santé", hasScreen: true, fallback: "soon" },
   { key: "flash", name: "Flash", subtitle: "Infos et anecdotes en bref", hasScreen: true, fallback: "soon" },
   // BibaRound : l'écran existe dans l'app depuis le 2026-12-28 (prise de commande rapide d'une tournée), il peut donc être réglé sur « Actif » ; masqué tant que la table ne dit rien.
   // BibaJob : prévu, pas encore construit (ni écran ni bouton dans l'app, qui ignore sa ligne). Il est déjà dans cette liste pour que son état, sa place et son sous-titre
