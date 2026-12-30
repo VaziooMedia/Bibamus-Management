@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PageTitle } from "./PageTitle.jsx";
+import { BibaName } from "./BibaName.jsx";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
 import { DataTable } from "./DataTable.jsx";
 import { AdminPhotoField } from "./AdminPhotoField.jsx";
@@ -572,7 +573,7 @@ export function FlashScreen({ myUserId }) {
   return (
     <div>
       <div style={{ marginBottom: "24px" }}>
-        <PageTitle>BibaFlash</PageTitle>
+        <PageTitle><BibaName name="BibaFlash" /></PageTitle>
       </div>
 
       <div style={{ marginBottom: "14px" }}>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PageTitle } from "./PageTitle.jsx";
+import { BibaName } from "./BibaName.jsx";
 import { OnOffSwitch } from "./OnOffSwitch.jsx";
 import { SimpleListField } from "./SimpleListField.jsx";
 import { AddressAutocomplete } from "./AddressAutocomplete.jsx";
@@ -772,7 +773,7 @@ export function EventsScreen({ myUserId }) {
   return (
     <div>
       <div style={{ marginBottom: "24px" }}>
-        <PageTitle>BibaCal</PageTitle>
+        <PageTitle><BibaName name="BibaCal" /></PageTitle>
       </div>
 
       <div style={{ marginBottom: "14px" }}>
