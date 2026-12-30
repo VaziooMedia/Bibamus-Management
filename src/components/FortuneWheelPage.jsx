@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, WHEEL_LANGUAGES, WHEEL_TRANSLATION_LANGUAGES, emptyTranslations, wheelTranslations, TEXT_SCALE_MIN, TEXT_SCALE_MAX, WHEEL_TEXT_SCALE_STEP, wheelTextScale, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
+import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, WHEEL_LANGUAGES, WHEEL_TRANSLATION_LANGUAGES, emptyTranslations, wheelTranslations, emptyTitleTranslations, wheelTitleTranslations, TEXT_SCALE_MIN, TEXT_SCALE_MAX, WHEEL_TEXT_SCALE_STEP, wheelTextScale, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
 import { PageTitle } from "./PageTitle.jsx";
 import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
@@ -10,8 +10,10 @@ import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryBu
 // et la suppression restent sur le bloc de la liste.
 // Les tranches forment une grille : une tranche par ligne, une colonne par langue (Français, Anglais (UK), Néerlandais, Allemand, Italien, Espagnol, Portugais, Anglais (US)) ; le français est la tranche
 // que l'app lit, les sept autres colonnes sont les traductions, facultatives (préparation du multilingue). « × » retire la ligne entière, « + » en ajoute une pour toutes les langues.
+// Le titre se traduit aussi : une case par langue, en liste à droite de la roue (la roue et son curseur « Taille du texte » sont à gauche) ; le français est le titre que l'app lit.
+// Coller du texte sur plusieurs lignes (une colonne copiée d'un traducteur ou d'un tableur) dans une case de tranche remplit les cases du dessous, dans la même langue.
 // Les cases du titre et des tranches en français montrent en grisé le nombre de caractères permis (le grisé s'efface à la première frappe) ; « Tranches (6) » dit le nombre de tranches, avec « Maximum 24 tranches » ;
-// les sous-titres « Titre » et « Tranches » portent un petit triangle vert fluo devant (SubTitle).
+// les sous-titres « Titre », « Tranches » et « Taille du texte » portent un petit triangle vert fluo devant (SubTitleArrow).
 // `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
 // Après « Enregistrer » ou « Créer », on RESTE sur la page (« Enregistré » s'affiche) ; une roulette qui vient d'être créée devient une roulette à modifier (titre de la page, « Enregistrer »).
 // `backLabel` : le nom du jeu (la page du jeu est la page d'avant). `onClose(id)` : retour à la page du jeu (« ← Retour à <le jeu> » ou « Annuler »), avec l'identifiant de la roulette (vide si elle n'a jamais été créée) pour la remettre à l'écran.
@@ -42,6 +44,8 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   const [slices, setSlices] = useState(initialSlices);
   const initialTranslations = wheel ? wheelTranslations(wheel) : emptyTranslations(WHEEL_NEW_SLICES);
   const [translations, setTranslations] = useState(initialTranslations); // { code: un texte par tranche } pour les sept langues autres que le français
+  const initialTitleTranslations = wheel ? wheelTitleTranslations(wheel) : emptyTitleTranslations();
+  const [titleTranslations, setTitleTranslations] = useState(initialTitleTranslations); // { code: le titre dans cette langue } pour les sept langues autres que le français
   const initialScale = wheel ? wheelTextScale(wheel) : TEXT_SCALE_MAX;
   const [scale, setScale] = useState(initialScale); // la taille du texte des tranches, en pourcentage
   const [problem, setProblem] = useState(null);
@@ -52,7 +56,9 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
 
   const translationsChanged = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => translations[code].some((t, i) => t.trim() !== (initialTranslations[code][i] ?? "")));
   const translationsFilled = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => translations[code].some((t) => t.trim() !== ""));
-  const dirty = isNew || title.trim() !== initialTitle || scale !== initialScale || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]) || translationsChanged;
+  const titleTranslationsChanged = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => titleTranslations[code].trim() !== initialTitleTranslations[code]);
+  const titleTranslationsFilled = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => titleTranslations[code].trim() !== "");
+  const dirty = isNew || title.trim() !== initialTitle || scale !== initialScale || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]) || translationsChanged || titleTranslationsChanged;
 
   useEffect(() => {
     if (focusIndex.current !== null && inputRefs.current[focusIndex.current]) {
@@ -62,7 +68,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   }, [slices.length]);
 
   // Quelque chose à perdre en quittant : une modification pas enregistrée, ou, pour une roulette neuve, du texte déjà tapé.
-  const hasChanges = isNew ? title.trim() !== "" || scale !== TEXT_SCALE_MAX || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") || translationsFilled : dirty;
+  const hasChanges = isNew ? title.trim() !== "" || scale !== TEXT_SCALE_MAX || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") || translationsFilled || titleTranslationsFilled : dirty;
   const close = () => {
     if (saving) return;
     if (hasChanges && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
@@ -70,7 +76,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   };
   const save = async () => {
     if (saving || !dirty) return;
-    const checked = checkWheel({ title, slices, textScale: scale, translations });
+    const checked = checkWheel({ title, slices, textScale: scale, translations, titleTranslations });
     if (checked.error) {
       setProblem(checked.error);
       return;
@@ -78,7 +84,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setProblem(null);
     setJustSaved(false);
     setSaving(true);
-    const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, { ...checked, i18nColumn: "slices_i18n" in wheel });
+    const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, { ...checked, i18nColumn: "slices_i18n" in wheel, titleI18nColumn: "title_i18n" in wheel });
     setSaving(false);
     if (result.error) {
       setProblem(isNew ? `Impossible de créer la roulette : ${result.error}` : `Impossible d'enregistrer la roulette : ${result.error}`);
@@ -89,6 +95,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setTitle(result.wheel.title);
     setSlices(result.wheel.slices);
     setTranslations(wheelTranslations(result.wheel));
+    setTitleTranslations(wheelTitleTranslations(result.wheel));
     setScale(wheelTextScale(result.wheel));
     setJustSaved(true);
   };
@@ -110,6 +117,36 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setSlices((prev) => [...prev, ""]);
     setTranslations((prev) => Object.fromEntries(Object.entries(prev).map(([code, list]) => [code, [...list, ""]])));
     setProblem(null);
+    setJustSaved(false);
+  };
+  const setTitleTranslation = (code, value) => {
+    setTitleTranslations((prev) => ({ ...prev, [code]: value }));
+    setProblem(null);
+    setJustSaved(false);
+  };
+  // Coller du texte sur plusieurs lignes dans une case de tranche (une colonne copiée d'un traducteur ou d'un tableur) : chaque ligne va dans la case du dessous, dans la même langue, à partir de la case collée.
+  // Les lignes en trop (plus bas que la dernière ligne de la grille) ne sont pas collées, celles de plus de 30 caractères sont raccourcies : un message le dit. Une seule ligne : collage normal.
+  const pasteColumn = (code, i, e) => {
+    const raw = e.clipboardData ? e.clipboardData.getData("text") : "";
+    const lines = raw.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const room = slices.length - i;
+    let shortened = 0;
+    const texts = lines.slice(0, room).map((l) => {
+      const t = l.replace(/\t/g, " ").trim();
+      if (t.length <= WHEEL_SLICE_MAX) return t;
+      shortened++;
+      return t.slice(0, WHEEL_SLICE_MAX).trim();
+    });
+    const fill = (list) => list.map((t, idx) => (idx >= i && idx < i + texts.length ? texts[idx - i] : t));
+    if (code === "fr") setSlices(fill);
+    else setTranslations((prev) => ({ ...prev, [code]: fill(prev[code]) }));
+    const extra = lines.length - texts.length;
+    const notes = [];
+    if (extra > 0) notes.push(`${extra} ${extra > 1 ? "lignes en trop n'ont pas été collées" : "ligne en trop n'a pas été collée"} (la grille a ${slices.length} lignes).`);
+    if (shortened > 0) notes.push(`${shortened} ${shortened > 1 ? "lignes ont été raccourcies" : "ligne a été raccourcie"} à ${WHEEL_SLICE_MAX} caractères.`);
+    setProblem(notes.length ? notes.join(" ") : null);
     setJustSaved(false);
   };
   const setTranslation = (code, i, value) => {
@@ -137,6 +174,9 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     }),
   );
 
+  // La largeur des huit cases du titre (les mêmes partout), en caractères : celle du titre le plus long ; tant que le titre français est vide, assez pour le grisé en entier.
+  const titleChars = Math.max(12, title.length === 0 ? CHARS_HINT.length : 0, title.length, ...WHEEL_TRANSLATION_LANGUAGES.map(({ code }) => titleTranslations[code].length)) + 4;
+
   return (
     <div data-fortune-page={isNew ? "new" : wheel.id}>
       <style>{`[data-fortune-page] input::placeholder { color: ${MUTED}; opacity: 0.75; }`}</style>
@@ -146,53 +186,66 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
       <PageTitle>{isNew ? "Nouvelle roulette" : "Éditer la roulette"}</PageTitle>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", marginTop: "22px", alignItems: "flex-start" }}>
-        <div style={{ flex: "1 1 360px", maxWidth: "560px", minWidth: 0 }}>
-          <label style={{ ...subTitleStyle, marginBottom: "6px" }} htmlFor="fortune-wheel-title">
+        <div style={{ paddingTop: "12px", width: "260px", flexShrink: 0 }}>
+          <WheelPreview slices={slices} size={260} textScale={scale} />
+          <div style={{ marginTop: "22px" }}>
+            <label htmlFor="fortune-wheel-scale" style={{ ...subTitleStyle, marginBottom: "8px" }}>
+              <SubTitleArrow />
+              Taille du texte
+            </label>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <input
+                id="fortune-wheel-scale"
+                type="range"
+                min={TEXT_SCALE_MIN}
+                max={TEXT_SCALE_MAX}
+                step={WHEEL_TEXT_SCALE_STEP}
+                value={scale}
+                onChange={(e) => {
+                  setScale(Number(e.target.value));
+                  setProblem(null);
+                  setJustSaved(false);
+                }}
+                onKeyDown={(e) => e.key === "Escape" && close()}
+                aria-label="Taille du texte"
+                style={{ flex: 1, minWidth: 0, accentColor: GREEN, cursor: "pointer" }}
+              />
+              <span data-text-scale style={{ fontSize: "12.5px", color: INK, fontWeight: 700, width: "40px", textAlign: "right", flexShrink: 0 }}>
+                {scale} %
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ flex: "1 1 360px", minWidth: 0 }}>
+          <label style={{ ...subTitleStyle, marginBottom: "8px" }} htmlFor="fortune-wheel-title">
             <SubTitleArrow />
             Titre
           </label>
-          <input
-            id="fortune-wheel-title"
-            value={title}
-            autoFocus={isNew}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setProblem(null);
-              setJustSaved(false);
-            }}
-            onKeyDown={keys}
-            maxLength={WHEEL_TITLE_MAX}
-            placeholder={CHARS_HINT}
-            aria-label="Titre de la roulette"
-            style={{ ...inputStyle, width: `${(title.length === 0 ? CHARS_HINT.length : Math.max(title.length, 12)) + 4}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
-          />
-        </div>
-
-        <div style={{ paddingTop: "12px", width: "260px" }}>
-          <WheelPreview slices={slices} size={260} textScale={scale} />
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "22px" }}>
-            <label htmlFor="fortune-wheel-scale" style={{ ...labelStyle, margin: 0, flexShrink: 0 }}>
-              Taille du texte
-            </label>
-            <input
-              id="fortune-wheel-scale"
-              type="range"
-              min={TEXT_SCALE_MIN}
-              max={TEXT_SCALE_MAX}
-              step={WHEEL_TEXT_SCALE_STEP}
-              value={scale}
-              onChange={(e) => {
-                setScale(Number(e.target.value));
-                setProblem(null);
-                setJustSaved(false);
-              }}
-              onKeyDown={(e) => e.key === "Escape" && close()}
-              aria-label="Taille du texte"
-              style={{ flex: 1, minWidth: 0, accentColor: GREEN, cursor: "pointer" }}
-            />
-            <span data-text-scale style={{ fontSize: "12.5px", color: INK, fontWeight: 700, width: "40px", textAlign: "right", flexShrink: 0 }}>
-              {scale} %
-            </span>
+          <div data-title-grid style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "6px 12px", alignItems: "center", justifyContent: "start" }}>
+            {WHEEL_LANGUAGES.map((lang) => {
+              const isFrench = lang.code === "fr";
+              const value = isFrench ? title : titleTranslations[lang.code];
+              return (
+                <React.Fragment key={lang.code}>
+                  <span data-lang-label={lang.code} style={{ fontSize: "12px", fontWeight: 700, color: INK, whiteSpace: "nowrap" }}>
+                    {lang.label}
+                  </span>
+                  <input
+                    id={isFrench ? "fortune-wheel-title" : undefined}
+                    data-title-field={lang.code}
+                    value={value}
+                    autoFocus={isFrench && isNew}
+                    onChange={(e) => (isFrench ? (setTitle(e.target.value), setProblem(null), setJustSaved(false)) : setTitleTranslation(lang.code, e.target.value))}
+                    onKeyDown={keys}
+                    maxLength={WHEEL_TITLE_MAX}
+                    placeholder={isFrench ? CHARS_HINT : undefined}
+                    aria-label={isFrench ? "Titre de la roulette" : `Titre de la roulette (${lang.label})`}
+                    style={{ ...inputStyle, width: `${titleChars}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
+                  />
+                </React.Fragment>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -232,6 +285,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
                       value={value}
                       onChange={(e) => (isFrench ? setSlice(i, e.target.value) : setTranslation(lang.code, i, e.target.value))}
                       onKeyDown={keys}
+                      onPaste={(e) => pasteColumn(lang.code, i, e)}
                       maxLength={WHEEL_SLICE_MAX}
                       placeholder={isFrench ? SLICE_HINT : undefined}
                       aria-label={`Tranche ${i + 1} (${lang.label})`}
