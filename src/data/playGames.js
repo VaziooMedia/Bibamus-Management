@@ -19,7 +19,7 @@ export const PLAY_GAMES = [
   // `page: true` : le jeu a sa propre page de réglages (un crayon sur son bloc l'ouvre ; voir PLAY_GAME_PAGES dans PlayGamesScreen.jsx).
   { key: "fortune", name: "The Fortune Wheel", subtitle: "Choisis un thème, la roue décide", fallback: "hidden", page: true },
   // The Checkers Game : masqué tant que la table ne le dit pas actif (Mehdi le rend actif ici quand il le décide). Il n'a pas de réglage propre : pas de `page`.
-  { key: "checkers", name: "The Checkers Game", subtitle: "Jeu de dames à deux, sur le même téléphone", fallback: "hidden" },
+  { key: "checkers", name: "The Checkers Game", subtitle: "Jeu de dames, à deux ou contre BibAI", fallback: "hidden" },
 ];
 
 export const PLAY_GAME_STATUSES = [
