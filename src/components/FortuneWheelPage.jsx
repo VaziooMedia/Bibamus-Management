@@ -10,7 +10,7 @@ import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryBu
 // et la suppression restent sur le bloc de la liste.
 // Les tranches forment une grille : une tranche par ligne, une colonne par langue (Français, Anglais (UK), Néerlandais, Allemand, Italien, Espagnol, Portugais, Anglais (US)) ; le français est la tranche
 // que l'app lit, les sept autres colonnes sont les traductions, facultatives (préparation du multilingue). « × » retire la ligne entière, « + » en ajoute une pour toutes les langues.
-// Le titre se traduit aussi : une case par langue, en liste à droite de la roue (la roue et son curseur « Taille du texte » sont à gauche) ; le français est le titre que l'app lit.
+// Le titre se traduit aussi : une case par langue, en liste à gauche de la roue (la roue et son curseur « Taille du texte » sont à droite) ; le français est le titre que l'app lit.
 // Coller du texte sur plusieurs lignes (une colonne copiée d'un traducteur ou d'un tableur) dans une case de tranche remplit les cases du dessous, dans la même langue.
 // Les cases du titre et des tranches en français montrent en grisé le nombre de caractères permis (le grisé s'efface à la première frappe) ; « Tranches (6) » dit le nombre de tranches, avec « Maximum 24 tranches » ;
 // les sous-titres « Titre », « Tranches » et « Taille du texte » portent un petit triangle vert fluo devant (SubTitleArrow).
@@ -185,7 +185,38 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
       </button>
       <PageTitle>{isNew ? "Nouvelle roulette" : "Éditer la roulette"}</PageTitle>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", marginTop: "22px", alignItems: "flex-start" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "32px 48px", marginTop: "22px", alignItems: "flex-start" }}>
+        <div style={{ flex: "0 1 auto", minWidth: 0 }}>
+          <label style={{ ...subTitleStyle, marginBottom: "8px" }} htmlFor="fortune-wheel-title">
+            <SubTitleArrow />
+            Titre
+          </label>
+          <div data-title-grid style={{ display: "grid", gridTemplateColumns: `auto ${WHEEL_TITLE_MAX + 4}ch`, gap: "6px 12px", alignItems: "center", justifyContent: "start", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px" }}>
+            {WHEEL_LANGUAGES.map((lang) => {
+              const isFrench = lang.code === "fr";
+              const value = isFrench ? title : titleTranslations[lang.code];
+              return (
+                <React.Fragment key={lang.code}>
+                  <span data-lang-label={lang.code} style={{ fontSize: "12px", fontWeight: 700, color: INK, whiteSpace: "nowrap" }}>
+                    {lang.label}
+                  </span>
+                  <input
+                    id={isFrench ? "fortune-wheel-title" : undefined}
+                    data-title-field={lang.code}
+                    value={value}
+                    autoFocus={isFrench && isNew}
+                    onChange={(e) => (isFrench ? (setTitle(e.target.value), setProblem(null), setJustSaved(false)) : setTitleTranslation(lang.code, e.target.value))}
+                    onKeyDown={keys}
+                    maxLength={WHEEL_TITLE_MAX}
+                    placeholder={isFrench ? CHARS_HINT : undefined}
+                    aria-label={isFrench ? "Titre de la roulette" : `Titre de la roulette (${lang.label})`}
+                    style={{ ...inputStyle, width: `${titleChars}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
+                  />
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
         <div style={{ paddingTop: "12px", width: "260px", flexShrink: 0 }}>
           <WheelPreview slices={slices} size={260} textScale={scale} />
           <div style={{ marginTop: "22px" }}>
@@ -217,37 +248,6 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
           </div>
         </div>
 
-        <div style={{ flex: "1 1 360px", minWidth: 0 }}>
-          <label style={{ ...subTitleStyle, marginBottom: "8px" }} htmlFor="fortune-wheel-title">
-            <SubTitleArrow />
-            Titre
-          </label>
-          <div data-title-grid style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "6px 12px", alignItems: "center", justifyContent: "start" }}>
-            {WHEEL_LANGUAGES.map((lang) => {
-              const isFrench = lang.code === "fr";
-              const value = isFrench ? title : titleTranslations[lang.code];
-              return (
-                <React.Fragment key={lang.code}>
-                  <span data-lang-label={lang.code} style={{ fontSize: "12px", fontWeight: 700, color: INK, whiteSpace: "nowrap" }}>
-                    {lang.label}
-                  </span>
-                  <input
-                    id={isFrench ? "fortune-wheel-title" : undefined}
-                    data-title-field={lang.code}
-                    value={value}
-                    autoFocus={isFrench && isNew}
-                    onChange={(e) => (isFrench ? (setTitle(e.target.value), setProblem(null), setJustSaved(false)) : setTitleTranslation(lang.code, e.target.value))}
-                    onKeyDown={keys}
-                    maxLength={WHEEL_TITLE_MAX}
-                    placeholder={isFrench ? CHARS_HINT : undefined}
-                    aria-label={isFrench ? "Titre de la roulette" : `Titre de la roulette (${lang.label})`}
-                    style={{ ...inputStyle, width: `${titleChars}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
-                  />
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
       <p style={{ ...subTitleStyle, margin: "26px 0 8px" }}>
