@@ -1,17 +1,24 @@
 import { supabase } from "../supabaseClient.js";
+import { TEXT_SCALE_MIN, TEXT_SCALE_MAX } from "./fortuneWheelLayout.js";
 
 /* ---------------- ROULETTES DE « THE FORTUNE WHEEL » (BibaPlay) ----------------
    Table `play_wheels` (voir docs/DATABASE.md de bibamus-web, « Les roulettes de The Fortune Wheel ») : une ligne par roulette. Lecture : tout compte connecté
    (l'app propose les roulettes actives) ; ajout, modification et suppression : rôles admin et super_admin seulement (règles `play_wheels_admin_insert`,
    `play_wheels_admin_update` et `play_wheels_admin_delete`).
    Une roulette : un titre (`title`, son thème, 1 à 30 caractères), de 2 à 24 tranches (`slices`, les textes dans l'ordre, 1 à 30 caractères chacun),
-   un état (`status`, « active » : proposée dans l'app, « hidden » : n'apparaît pas) et une place (`sort_order`, 1 = en haut ; changée par glisser-déposer).
+   un état (`status`, « active » : proposée dans l'app, « hidden » : n'apparaît pas), une place (`sort_order`, 1 = en haut ; changée par glisser-déposer) et la taille de son texte
+   (`text_scale`, un pourcentage entier de 50 à 100 de la taille calculée par le dessin, 100 par défaut ; réglée sur la page de la roulette).
    Tout est identique pour tous les pays. Mêmes limites dans la base, dans l'app et ici. */
 
 export const WHEEL_TITLE_MAX = 30;
 export const WHEEL_SLICE_MAX = 30;
 export const WHEEL_SLICES_MIN = 2;
 export const WHEEL_SLICES_MAX = 24;
+// La taille du texte : de TEXT_SCALE_MIN à TEXT_SCALE_MAX (en pourcentage), par pas de 5 sur la page de la roulette ; 100 = la taille calculée.
+export { TEXT_SCALE_MIN, TEXT_SCALE_MAX };
+export const WHEEL_TEXT_SCALE_STEP = 5;
+// La taille du texte d'une roulette lue dans la table (100 si la colonne manque ou si la valeur est invalide).
+export const wheelTextScale = (wheel) => (wheel && Number.isInteger(wheel.text_scale) && wheel.text_scale >= TEXT_SCALE_MIN && wheel.text_scale <= TEXT_SCALE_MAX ? wheel.text_scale : TEXT_SCALE_MAX);
 // Le nombre de tranches d'une roulette neuve.
 export const WHEEL_NEW_SLICES = 6;
 
@@ -22,8 +29,8 @@ export const WHEEL_STATUSES = [
 
 const NOT_ALLOWED = "modification refusée (droits insuffisants ou roulette introuvable).";
 
-// Vérifie et nettoie une roulette tapée : { title, slices } propres, ou { error } (une courte phrase).
-export function checkWheel({ title, slices }) {
+// Vérifie et nettoie une roulette tapée : { title, slices, textScale } propres, ou { error } (une courte phrase).
+export function checkWheel({ title, slices, textScale = TEXT_SCALE_MAX }) {
   const t = typeof title === "string" ? title.trim() : "";
   const list = (Array.isArray(slices) ? slices : []).map((s) => (typeof s === "string" ? s.trim() : ""));
   if (!t) return { error: "Il faut un titre." };
@@ -32,7 +39,8 @@ export function checkWheel({ title, slices }) {
   if (list.length > WHEEL_SLICES_MAX) return { error: `Il faut ${WHEEL_SLICES_MAX} tranches au plus.` };
   if (list.some((s) => !s)) return { error: "Chaque tranche doit avoir un texte." };
   if (list.some((s) => s.length > WHEEL_SLICE_MAX)) return { error: `Une tranche fait ${WHEEL_SLICE_MAX} caractères au plus.` };
-  return { title: t, slices: list };
+  if (!Number.isInteger(textScale) || textScale < TEXT_SCALE_MIN || textScale > TEXT_SCALE_MAX) return { error: `La taille du texte va de ${TEXT_SCALE_MIN} à ${TEXT_SCALE_MAX} %.` };
+  return { title: t, slices: list, textScale };
 }
 
 // Les roulettes dans l'ordre de la liste : par place (entier positif), puis par date de création, puis par titre. Même règle que l'app.
@@ -61,7 +69,7 @@ export async function createPlayWheel(wheels, data) {
   const checked = checkWheel(data);
   if (checked.error) return { error: checked.error };
   const last = wheels.reduce((m, w) => Math.max(m, Number.isInteger(w.sort_order) ? w.sort_order : 0), 0);
-  const { data: row, error } = await supabase.from("play_wheels").insert({ title: checked.title, slices: checked.slices, status: "active", sort_order: last + 1 }).select().single();
+  const { data: row, error } = await supabase.from("play_wheels").insert({ title: checked.title, slices: checked.slices, text_scale: checked.textScale, status: "active", sort_order: last + 1 }).select().single();
   if (error) {
     console.error("createPlayWheel:", error);
     return { error: errorMessage(error) };
@@ -69,11 +77,11 @@ export async function createPlayWheel(wheels, data) {
   return { wheel: row };
 }
 
-// Change le titre et les tranches d'une roulette : { wheel } ou { error }.
+// Change le titre, les tranches et la taille du texte d'une roulette : { wheel } ou { error }.
 export async function savePlayWheel(id, data) {
   const checked = checkWheel(data);
   if (checked.error) return { error: checked.error };
-  const { data: row, error } = await supabase.from("play_wheels").update({ title: checked.title, slices: checked.slices, updated_at: new Date().toISOString() }).eq("id", id).select().single();
+  const { data: row, error } = await supabase.from("play_wheels").update({ title: checked.title, slices: checked.slices, text_scale: checked.textScale, updated_at: new Date().toISOString() }).eq("id", id).select().single();
   if (error) {
     console.error("savePlayWheel:", error);
     return { error: errorMessage(error) };
