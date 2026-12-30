@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, TEXT_SCALE_MIN, TEXT_SCALE_MAX, WHEEL_TEXT_SCALE_STEP, wheelTextScale, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
+import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, WHEEL_LANGUAGES, WHEEL_TRANSLATION_LANGUAGES, emptyTranslations, wheelTranslations, TEXT_SCALE_MIN, TEXT_SCALE_MAX, WHEEL_TEXT_SCALE_STEP, wheelTextScale, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
 import { PageTitle } from "./PageTitle.jsx";
 import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
@@ -8,7 +8,9 @@ import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryBu
 // (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter ; de 2 à 24) se règlent ici, ainsi que la taille du texte des tranches (un curseur sous l'aperçu, de 50 à 100 %) ;
 // l'aperçu de la roue se met à jour en tapant et en réglant la taille. L'état (Actif / Masqué), la place
 // et la suppression restent sur le bloc de la liste.
-// Les cases du titre et des tranches montrent en grisé le nombre de caractères permis (le grisé s'efface à la première frappe) ; « Tranches (6) » dit le nombre de tranches, avec « Maximum 24 tranches » ;
+// Les tranches forment une grille : une tranche par ligne, une colonne par langue (Français, Anglais (UK), Néerlandais, Allemand, Italien, Espagnol, Portugais, Anglais (US)) ; le français est la tranche
+// que l'app lit, les sept autres colonnes sont les traductions, facultatives (préparation du multilingue). « × » retire la ligne entière, « + » en ajoute une pour toutes les langues.
+// Les cases du titre et des tranches en français montrent en grisé le nombre de caractères permis (le grisé s'efface à la première frappe) ; « Tranches (6) » dit le nombre de tranches, avec « Maximum 24 tranches » ;
 // les sous-titres « Titre » et « Tranches » portent un petit triangle vert fluo devant (SubTitle).
 // `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
 // Après « Enregistrer » ou « Créer », on RESTE sur la page (« Enregistré » s'affiche) ; une roulette qui vient d'être créée devient une roulette à modifier (titre de la page, « Enregistrer »).
@@ -38,6 +40,8 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   const initialSlices = wheel ? wheel.slices : Array(WHEEL_NEW_SLICES).fill("");
   const [title, setTitle] = useState(initialTitle);
   const [slices, setSlices] = useState(initialSlices);
+  const initialTranslations = wheel ? wheelTranslations(wheel) : emptyTranslations(WHEEL_NEW_SLICES);
+  const [translations, setTranslations] = useState(initialTranslations); // { code: un texte par tranche } pour les sept langues autres que le français
   const initialScale = wheel ? wheelTextScale(wheel) : TEXT_SCALE_MAX;
   const [scale, setScale] = useState(initialScale); // la taille du texte des tranches, en pourcentage
   const [problem, setProblem] = useState(null);
@@ -46,7 +50,9 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   const focusIndex = useRef(null);
   const inputRefs = useRef([]);
 
-  const dirty = isNew || title.trim() !== initialTitle || scale !== initialScale || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]);
+  const translationsChanged = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => translations[code].some((t, i) => t.trim() !== (initialTranslations[code][i] ?? "")));
+  const translationsFilled = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => translations[code].some((t) => t.trim() !== ""));
+  const dirty = isNew || title.trim() !== initialTitle || scale !== initialScale || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]) || translationsChanged;
 
   useEffect(() => {
     if (focusIndex.current !== null && inputRefs.current[focusIndex.current]) {
@@ -56,7 +62,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   }, [slices.length]);
 
   // Quelque chose à perdre en quittant : une modification pas enregistrée, ou, pour une roulette neuve, du texte déjà tapé.
-  const hasChanges = isNew ? title.trim() !== "" || scale !== TEXT_SCALE_MAX || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") : dirty;
+  const hasChanges = isNew ? title.trim() !== "" || scale !== TEXT_SCALE_MAX || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") || translationsFilled : dirty;
   const close = () => {
     if (saving) return;
     if (hasChanges && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
@@ -64,7 +70,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   };
   const save = async () => {
     if (saving || !dirty) return;
-    const checked = checkWheel({ title, slices, textScale: scale });
+    const checked = checkWheel({ title, slices, textScale: scale, translations });
     if (checked.error) {
       setProblem(checked.error);
       return;
@@ -72,7 +78,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setProblem(null);
     setJustSaved(false);
     setSaving(true);
-    const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, checked);
+    const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, { ...checked, i18nColumn: "slices_i18n" in wheel });
     setSaving(false);
     if (result.error) {
       setProblem(isNew ? `Impossible de créer la roulette : ${result.error}` : `Impossible d'enregistrer la roulette : ${result.error}`);
@@ -82,6 +88,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setWheel(result.wheel);
     setTitle(result.wheel.title);
     setSlices(result.wheel.slices);
+    setTranslations(wheelTranslations(result.wheel));
     setScale(wheelTextScale(result.wheel));
     setJustSaved(true);
   };
@@ -101,15 +108,34 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     if (slices.length >= WHEEL_SLICES_MAX) return;
     focusIndex.current = slices.length;
     setSlices((prev) => [...prev, ""]);
+    setTranslations((prev) => Object.fromEntries(Object.entries(prev).map(([code, list]) => [code, [...list, ""]])));
+    setProblem(null);
+    setJustSaved(false);
+  };
+  const setTranslation = (code, i, value) => {
+    setTranslations((prev) => ({ ...prev, [code]: prev[code].map((t, idx) => (idx === i ? value : t)) }));
     setProblem(null);
     setJustSaved(false);
   };
   const removeSlice = (i) => {
     if (slices.length <= WHEEL_SLICES_MIN) return;
+    // La croix retire la ligne entière : si des traductions y sont déjà tapées, on demande avant de les perdre.
+    if (WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => translations[code][i].trim() !== "") && !confirm("Retirer cette tranche et ses traductions ?")) return;
     setSlices((prev) => prev.filter((_, idx) => idx !== i));
+    setTranslations((prev) => Object.fromEntries(Object.entries(prev).map(([code, list]) => [code, list.filter((_, idx) => idx !== i)])));
     setProblem(null);
     setJustSaved(false);
   };
+
+  // La largeur d'une colonne de langue, en caractères : celle de son texte le plus long (au moins le nom de la langue) ; en français, tant qu'une case est vide, assez pour le grisé en entier.
+  const columnChars = Object.fromEntries(
+    WHEEL_LANGUAGES.map((lang) => {
+      const texts = lang.code === "fr" ? slices : translations[lang.code];
+      const longest = texts.reduce((m, t) => Math.max(m, t.length), 0);
+      const floor = lang.code === "fr" && texts.some((t) => t.length === 0) ? SLICE_HINT.length : 6;
+      return [lang.code, Math.max(longest, floor, lang.label.length - 2) + 1];
+    }),
+  );
 
   return (
     <div data-fortune-page={isNew ? "new" : wheel.id}>
@@ -120,7 +146,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
       <PageTitle>{isNew ? "Nouvelle roulette" : "Éditer la roulette"}</PageTitle>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", marginTop: "22px", alignItems: "flex-start" }}>
-        <div style={{ flex: "1 1 420px", maxWidth: "560px", minWidth: 0 }}>
+        <div style={{ flex: "1 1 360px", maxWidth: "560px", minWidth: 0 }}>
           <label style={{ ...subTitleStyle, marginBottom: "6px" }} htmlFor="fortune-wheel-title">
             <SubTitleArrow />
             Titre
@@ -140,74 +166,6 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
             aria-label="Titre de la roulette"
             style={{ ...inputStyle, width: `${(title.length === 0 ? CHARS_HINT.length : Math.max(title.length, 12)) + 4}ch`, maxWidth: "100%", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", padding: "6px 10px" }}
           />
-
-          <p style={{ ...subTitleStyle, margin: "20px 0 6px" }}>
-            <SubTitleArrow />
-            <span>
-              Tranches (<span data-slice-count>{slices.length}</span>)
-            </span>
-            <span data-slice-max style={{ fontSize: "12px", color: MUTED, fontWeight: 400 }}>
-              Maximum {WHEEL_SLICES_MAX} tranches
-            </span>
-          </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 8px", alignItems: "center" }}>
-            {slices.map((text, i) => (
-              <span key={i} data-slice-field={i} style={{ display: "inline-flex", alignItems: "center", background: BG, border: `2px solid ${BORDER}`, borderRadius: "8px", paddingRight: "2px" }}>
-                <input
-                  ref={(el) => {
-                    inputRefs.current[i] = el;
-                  }}
-                  value={text}
-                  onChange={(e) => setSlice(i, e.target.value)}
-                  onKeyDown={keys}
-                  maxLength={WHEEL_SLICE_MAX}
-                  placeholder={SLICE_HINT}
-                  aria-label={`Tranche ${i + 1}`}
-                  style={{ border: "none", outline: "none", background: "transparent", color: INK, fontSize: "13px", padding: "6px 4px 6px 9px", width: `${(text.length === 0 ? SLICE_HINT.length : Math.max(text.length, 6)) + 2}ch`, maxWidth: "240px" }}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeSlice(i)}
-                  disabled={slices.length <= WHEEL_SLICES_MIN}
-                  aria-label={`Retirer la tranche ${i + 1}`}
-                  title="Retirer la tranche"
-                  style={{ ...iconButton, fontSize: "15px", padding: "2px 5px", opacity: slices.length <= WHEEL_SLICES_MIN ? 0.3 : 1, cursor: slices.length <= WHEEL_SLICES_MIN ? "default" : "pointer" }}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <button
-              type="button"
-              onClick={addSlice}
-              disabled={slices.length >= WHEEL_SLICES_MAX}
-              aria-label="Ajouter une tranche"
-              title="Ajouter une tranche"
-              style={{ ...quietButton, borderRadius: "50%", width: "30px", height: "30px", padding: 0, fontSize: "17px", lineHeight: 1, opacity: slices.length >= WHEEL_SLICES_MAX ? 0.3 : 1, cursor: slices.length >= WHEEL_SLICES_MAX ? "default" : "pointer" }}
-            >
-              +
-            </button>
-          </div>
-
-          {problem && (
-            <p role="alert" style={{ fontSize: "12.5px", color: RED, margin: "16px 0 0" }}>
-              {problem}
-            </p>
-          )}
-
-          <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "22px" }}>
-            <button type="button" onClick={save} disabled={saving || !dirty} style={{ ...bigPrimary, opacity: saving || !dirty ? 0.5 : 1, cursor: saving ? "wait" : dirty ? "pointer" : "default" }}>
-              {saving ? "Enregistrement..." : isNew ? "Créer" : "Enregistrer"}
-            </button>
-            <button type="button" onClick={close} disabled={saving} style={ghostButton}>
-              Annuler
-            </button>
-            {justSaved && (
-              <span role="status" style={{ fontSize: "12.5px", color: GREEN, fontWeight: 700 }}>
-                Enregistré
-              </span>
-            )}
-          </div>
         </div>
 
         <div style={{ paddingTop: "12px", width: "260px" }}>
@@ -237,6 +195,94 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
             </span>
           </div>
         </div>
+      </div>
+
+      <p style={{ ...subTitleStyle, margin: "26px 0 8px" }}>
+        <SubTitleArrow />
+        <span>
+          Tranches (<span data-slice-count>{slices.length}</span>)
+        </span>
+        <span data-slice-max style={{ fontSize: "12px", color: MUTED, fontWeight: 400 }}>
+          Maximum {WHEEL_SLICES_MAX} tranches
+        </span>
+      </p>
+      <div data-slice-grid style={{ overflowX: "auto", paddingBottom: "6px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${WHEEL_LANGUAGES.length}, auto) auto`, gap: "6px 8px", alignItems: "center", justifyContent: "start" }}>
+          {WHEEL_LANGUAGES.map((lang) => (
+            <div key={lang.code} data-lang-header={lang.code} style={{ fontSize: "12px", fontWeight: 700, color: INK, whiteSpace: "nowrap", padding: "0 2px 2px" }}>
+              {lang.label}
+            </div>
+          ))}
+          <div />
+          {slices.map((text, i) => (
+            <React.Fragment key={i}>
+              {WHEEL_LANGUAGES.map((lang) => {
+                const isFrench = lang.code === "fr";
+                const value = isFrench ? text : translations[lang.code][i];
+                return (
+                  <span key={lang.code} data-slice-field={isFrench ? i : undefined} data-cell={`${i}-${lang.code}`} style={{ display: "flex", alignItems: "center", background: BG, border: `2px solid ${BORDER}`, borderRadius: "8px" }}>
+                    <input
+                      ref={
+                        isFrench
+                          ? (el) => {
+                              inputRefs.current[i] = el;
+                            }
+                          : undefined
+                      }
+                      value={value}
+                      onChange={(e) => (isFrench ? setSlice(i, e.target.value) : setTranslation(lang.code, i, e.target.value))}
+                      onKeyDown={keys}
+                      maxLength={WHEEL_SLICE_MAX}
+                      placeholder={isFrench ? SLICE_HINT : undefined}
+                      aria-label={`Tranche ${i + 1} (${lang.label})`}
+                      style={{ border: "none", outline: "none", background: "transparent", color: INK, fontSize: "13px", padding: "6px 9px", flex: 1, minWidth: 0, width: `${columnChars[lang.code]}ch` }}
+                    />
+                  </span>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => removeSlice(i)}
+                disabled={slices.length <= WHEEL_SLICES_MIN}
+                aria-label={`Retirer la tranche ${i + 1}`}
+                title="Retirer la tranche"
+                style={{ ...iconButton, fontSize: "15px", padding: "2px 5px", opacity: slices.length <= WHEEL_SLICES_MIN ? 0.3 : 1, cursor: slices.length <= WHEEL_SLICES_MIN ? "default" : "pointer" }}
+              >
+                ×
+              </button>
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={addSlice}
+        disabled={slices.length >= WHEEL_SLICES_MAX}
+        aria-label="Ajouter une tranche"
+        title="Ajouter une tranche"
+        style={{ ...quietButton, borderRadius: "50%", width: "30px", height: "30px", padding: 0, fontSize: "17px", lineHeight: 1, marginTop: "8px", opacity: slices.length >= WHEEL_SLICES_MAX ? 0.3 : 1, cursor: slices.length >= WHEEL_SLICES_MAX ? "default" : "pointer" }}
+      >
+        +
+      </button>
+
+      {problem && (
+        <p role="alert" style={{ fontSize: "12.5px", color: RED, margin: "16px 0 0" }}>
+          {problem}
+        </p>
+      )}
+
+      <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "22px" }}>
+        <button type="button" onClick={save} disabled={saving || !dirty} style={{ ...bigPrimary, opacity: saving || !dirty ? 0.5 : 1, cursor: saving ? "wait" : dirty ? "pointer" : "default" }}>
+          {saving ? "Enregistrement..." : isNew ? "Créer" : "Enregistrer"}
+        </button>
+        <button type="button" onClick={close} disabled={saving} style={ghostButton}>
+          Annuler
+        </button>
+        {justSaved && (
+          <span role="status" style={{ fontSize: "12.5px", color: GREEN, fontWeight: 700 }}>
+            Enregistré
+          </span>
+        )}
       </div>
     </div>
   );
