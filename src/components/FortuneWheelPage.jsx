@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect } from "react";
-import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
+import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, TEXT_SCALE_MIN, TEXT_SCALE_MAX, WHEEL_TEXT_SCALE_STEP, wheelTextScale, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
 import { PageTitle } from "./PageTitle.jsx";
 import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
 // La page d'une roulette (création et modification), ouverte depuis le bloc de la roulette (le crayon) ou depuis « + Nouvelle roulette », sur la page du jeu The Fortune Wheel (FortuneWheelGamePage).
 // Même principe que la page d'une anecdote BibaFlash : « ← Retour » en haut, titre de la page, formulaire, « Enregistrer » et « Annuler ». Le titre (le thème) et les tranches
-// (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter ; de 2 à 24) se règlent ici ; l'aperçu de la roue se met à jour en tapant. L'état (Actif / Masqué), la place
+// (un champ par tranche, « × » pour en retirer une, « + » pour en ajouter ; de 2 à 24) se règlent ici, ainsi que la taille du texte des tranches (un curseur sous l'aperçu, de 50 à 100 %) ;
+// l'aperçu de la roue se met à jour en tapant et en réglant la taille. L'état (Actif / Masqué), la place
 // et la suppression restent sur le bloc de la liste.
 // `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
 // Après « Enregistrer » ou « Créer », on RESTE sur la page (« Enregistré » s'affiche) ; une roulette qui vient d'être créée devient une roulette à modifier (titre de la page, « Enregistrer »).
@@ -23,13 +24,15 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   const initialSlices = wheel ? wheel.slices : Array(WHEEL_NEW_SLICES).fill("");
   const [title, setTitle] = useState(initialTitle);
   const [slices, setSlices] = useState(initialSlices);
+  const initialScale = wheel ? wheelTextScale(wheel) : TEXT_SCALE_MAX;
+  const [scale, setScale] = useState(initialScale); // la taille du texte des tranches, en pourcentage
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const focusIndex = useRef(null);
   const inputRefs = useRef([]);
 
-  const dirty = isNew || title.trim() !== initialTitle || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]);
+  const dirty = isNew || title.trim() !== initialTitle || scale !== initialScale || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]);
 
   useEffect(() => {
     if (focusIndex.current !== null && inputRefs.current[focusIndex.current]) {
@@ -39,7 +42,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   }, [slices.length]);
 
   // Quelque chose à perdre en quittant : une modification pas enregistrée, ou, pour une roulette neuve, du texte déjà tapé.
-  const hasChanges = isNew ? title.trim() !== "" || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") : dirty;
+  const hasChanges = isNew ? title.trim() !== "" || scale !== TEXT_SCALE_MAX || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") : dirty;
   const close = () => {
     if (saving) return;
     if (hasChanges && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
@@ -47,7 +50,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   };
   const save = async () => {
     if (saving || !dirty) return;
-    const checked = checkWheel({ title, slices });
+    const checked = checkWheel({ title, slices, textScale: scale });
     if (checked.error) {
       setProblem(checked.error);
       return;
@@ -65,6 +68,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setWheel(result.wheel);
     setTitle(result.wheel.title);
     setSlices(result.wheel.slices);
+    setScale(wheelTextScale(result.wheel));
     setJustSaved(true);
   };
   const keys = (e) => {
@@ -182,8 +186,32 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
           </div>
         </div>
 
-        <div style={{ paddingTop: "12px" }}>
-          <WheelPreview slices={slices} size={260} />
+        <div style={{ paddingTop: "12px", width: "260px" }}>
+          <WheelPreview slices={slices} size={260} textScale={scale} />
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "22px" }}>
+            <label htmlFor="fortune-wheel-scale" style={{ ...labelStyle, margin: 0, flexShrink: 0 }}>
+              Taille du texte
+            </label>
+            <input
+              id="fortune-wheel-scale"
+              type="range"
+              min={TEXT_SCALE_MIN}
+              max={TEXT_SCALE_MAX}
+              step={WHEEL_TEXT_SCALE_STEP}
+              value={scale}
+              onChange={(e) => {
+                setScale(Number(e.target.value));
+                setProblem(null);
+                setJustSaved(false);
+              }}
+              onKeyDown={(e) => e.key === "Escape" && close()}
+              aria-label="Taille du texte"
+              style={{ flex: 1, minWidth: 0, accentColor: GREEN, cursor: "pointer" }}
+            />
+            <span data-text-scale style={{ fontSize: "12.5px", color: INK, fontWeight: 700, width: "40px", textAlign: "right", flexShrink: 0 }}>
+              {scale} %
+            </span>
+          </div>
         </div>
       </div>
     </div>

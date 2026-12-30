@@ -19,8 +19,8 @@ export const primaryButton = { background: GREEN, border: "none", borderRadius: 
 export const quietButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "5px 10px", fontWeight: 700, fontSize: "12px", color: INK, cursor: "pointer", flexShrink: 0 };
 export const iconButton = { background: "none", border: "none", cursor: "pointer", color: MUTED, fontSize: "16px", lineHeight: 1, padding: "4px 6px", flexShrink: 0 };
 
-// L'aperçu d'une roulette : la roue comme l'app la dessine (mêmes tranches, couleurs et textes), pointeur en haut. `slices` : les textes tapés (même vides).
-export function WheelPreview({ slices, size = 170 }) {
+// L'aperçu d'une roulette : la roue comme l'app la dessine (mêmes tranches, couleurs et textes), pointeur en haut. `slices` : les textes tapés (même vides). `textScale` : la taille du texte en pourcentage (100 = la taille calculée).
+export function WheelPreview({ slices, size = 170, textScale = 100 }) {
   const n = Math.max(WHEEL_SLICES_MIN, slices.length);
   const list = slices.length >= WHEEL_SLICES_MIN ? slices : [...slices, ...Array(WHEEL_SLICES_MIN - slices.length).fill("")];
   const s = 360 / n;
@@ -34,7 +34,7 @@ export function WheelPreview({ slices, size = 170 }) {
         <path key={`l${k}`} d={`M 100 100 L ${pt(k * s, 98)}`} stroke={GREEN} strokeOpacity="0.55" strokeWidth="0.8" strokeLinecap="round" />
       ))}
       {list.map((text, k) => {
-        const { lines, fontSize } = labelLayout(text, n);
+        const { lines, fontSize } = labelLayout(text, n, textScale);
         const p = labelPlacement(k, n);
         return (
           <text key={`t${k}`} transform={`rotate(${p.rotate.toFixed(3)} 100 100)`} fill={INK} fontWeight="700" fontSize={fontSize} textAnchor={p.anchor}>
