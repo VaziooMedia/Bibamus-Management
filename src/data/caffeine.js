@@ -11,5 +11,5 @@ export function suggestCaffeine({ type, beverageSubtype, styles = [], characteri
   if (characteristics.some((c) => FREE.includes(c))) return false;
   if (characteristics.some((c) => HIGH.includes(c))) return true;
   if (["cafe", "the", "energy"].includes(beverageSubtype)) return true;
-  return styles.some((c) => STYLES.includes(c));
+  return styles.some((c) => STYLES.includes(c) && c.startsWith(`${beverageSubtype}_`)); // un style resté coché d'une autre sous-catégorie ne compte pas : il est retiré à l'enregistrement
 }
