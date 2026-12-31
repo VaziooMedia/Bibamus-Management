@@ -22,7 +22,7 @@ import {
   formatPlayers,
 } from "../data/playGames.js";
 
-// Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw, The Fortune Wheel, The Checkers Game).
+// Fonctionnalités → BibaPlay : la liste des jeux de BibaPlay dans l'app (Predict, The Coin Flip, The Lucky Spin, The Dice Roll, The Number Draw, The Fortune Wheel, The Checkers Game, BibaNox, BarLife).
 // Cette page ne porte que les réglages communs à tous les jeux. Un jeu qui a des réglages à lui (`page: true` dans PLAY_GAMES) a un petit crayon sur son bloc, qui ouvre la page du jeu
 // (PLAY_GAME_PAGES) ; elle remplace cet écran tant qu'elle est ouverte et y ramène à la fermeture. Aujourd'hui : The Fortune Wheel (ses roulettes, FortuneWheelGamePage).
 // Même fonctionnement que Fonctionnalités → Affichage. Pour chaque jeu : son état (Actif, Grisé avec le badge « Soon » et non cliquable, ou Masqué), sa place dans la liste
