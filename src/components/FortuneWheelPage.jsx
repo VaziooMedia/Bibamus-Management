@@ -22,7 +22,7 @@ const linkButton = { background: "none", border: "none", color: "#00C8FF", fontW
 const ghostButton = { background: "none", border: `2px solid ${BORDER}`, borderRadius: "8px", padding: "9px 16px", fontWeight: 700, fontSize: "13px", color: INK, cursor: "pointer" };
 const bigPrimary = { ...primaryButton, padding: "10px 18px", fontSize: "13px" };
 const labelStyle = { fontSize: "12.5px", color: MUTED, fontWeight: 600, marginBottom: "6px", display: "block" };
-const subTitleStyle = { fontSize: "13px", color: INK, fontWeight: 700, display: "flex", alignItems: "center", gap: "7px" }; // un sous-titre de la page : en clair, avec le triangle vert devant
+const subTitleStyle = { fontSize: "13px", color: INK, fontWeight: 700, display: "flex", alignItems: "center", gap: "7px", boxSizing: "border-box", padding: "4px 10px 4px 8px", borderRadius: "6px", background: "rgba(57, 255, 102, 0.14)", textTransform: "uppercase", letterSpacing: "0.04em" }; // un sous-titre de la page : triangle vert devant, texte blanc en majuscules, surligné d'une bande vert fluo à 14 % sur toute la largeur (comme les titres de l'écran de dames de l'app)
 const CHARS_HINT = `${WHEEL_TITLE_MAX} caractères max.`; // le grisé de la case du titre
 const SLICE_HINT = `${WHEEL_SLICE_MAX} caractères max.`; // le grisé d'une case de tranche
 
@@ -255,7 +255,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
         <span>
           Tranches (<span data-slice-count>{slices.length}</span>)
         </span>
-        <span data-slice-max style={{ fontSize: "12px", color: MUTED, fontWeight: 400 }}>
+        <span data-slice-max style={{ fontSize: "12px", color: MUTED, fontWeight: 400, textTransform: "none", letterSpacing: "normal" }}>
           Maximum {WHEEL_SLICES_MAX} tranches
         </span>
       </p>
