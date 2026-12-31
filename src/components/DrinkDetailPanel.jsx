@@ -13,6 +13,7 @@ import { CertificationLevelSelector } from "./CertificationLevelSelector.jsx";
 import { TasteScale } from "./TasteScale.jsx";
 import { BarcodeRowsEditor } from "./BarcodeRowsEditor.jsx";
 import { AlcoholRateField } from "./AlcoholRateField.jsx";
+import { CAFFEINE_TYPES, suggestCaffeine } from "../data/caffeine.js";
 import { BeerCiderStylePicker } from "./BeerCiderStylePicker.jsx";
 import { SelectedStyleChips } from "./SelectedStyleChips.jsx";
 import { FlavorNotesPicker } from "./FlavorNotesPicker.jsx";
@@ -186,6 +187,8 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
           : ""
         : drink?.beverageSubtype ||
           (drink?.type === "vins_bulles" ? WINE_SUBTYPES[0].code : drink?.type === "spiritueux" ? SPIRIT_SUBTYPES[0].code : BEER_CIDER_SUBTYPES[0].code),
+    // « Contient de la caféine » : null = pas encore répondu, la case suit alors la proposition (voir data/caffeine.js).
+    hasCaffeine: drink?.hasCaffeine ?? null,
     defaultVolumeCl: drink?.defaultVolumeCl ?? "",
     defaultServingMode: drink?.defaultServingMode || "",
     defaultPriceEuro: drink?.defaultPriceEuro ?? "",
@@ -484,6 +487,15 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
   const keepDerivatives = (codes) => (allowedDerivativesRef.current ? codes.filter((c) => allowedDerivativesRef.current.has(c)) : codes);
   // Changement de sous-catégorie d'un produit dont les dérivés sont activés : on coche d'emblée ceux de la nouvelle liste ; les anciens, et les valeurs adaptées
   // pour l'ancienne sous-catégorie, sont écartés.
+  // La caféine : la proposition change (sous-catégorie, style, « Decaf »…) → elle reprend la main sur la réponse d'avant.
+  const caffeineGuess = suggestCaffeine(form);
+  const hasCaffeine = form.hasCaffeine ?? caffeineGuess;
+  const previousGuessRef = useRef(caffeineGuess);
+  useEffect(() => {
+    if (previousGuessRef.current === caffeineGuess) return;
+    previousGuessRef.current = caffeineGuess;
+    set("hasCaffeine", null);
+  }, [caffeineGuess]);
   const previousSubtypeRef = useRef(form.beverageSubtype);
   useEffect(() => {
     const previous = previousSubtypeRef.current;
@@ -616,6 +628,7 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
         // Cocktails / Mocktails : une sous-catégorie (Cocktails, Mocktails ou Ready-to-Drink) et les styles de sa liste.
         // Snacks : une sous-catégorie (null si « — ») mais pas de styles (les styles ne sont pas touchés).
         beverageSubtype: form.beverageSubtype || null,
+        ...(CAFFEINE_TYPES.includes(form.type) ? { hasCaffeine } : {}),
         // Styles : ceux de la sous-catégorie choisie ; ceux d'une AUTRE sous-catégorie de la même catégorie, restés cochés
         // après un changement de sous-catégorie, sont retirés.
         // Softs & Eaux, Boissons chaudes, Cocktails / Mocktails et Snacks : les caractéristiques cochées (celles d'une autre catégorie, restées cochées
@@ -1011,6 +1024,13 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
               ))}
             </select>
           </>
+        )}
+
+        {CAFFEINE_TYPES.includes(form.type) && (
+          <label data-has-caffeine style={{ display: "flex", width: "fit-content", alignItems: "center", gap: "8px", fontSize: "13px", color: "#F2F2E8", cursor: "pointer", marginBottom: "14px" }}>
+            <input type="checkbox" checked={hasCaffeine} onChange={(e) => set("hasCaffeine", e.target.checked)} />
+            Contient de la caféine
+          </label>
         )}
 
         <label style={labelStyle}>Nom du produit *</label>
