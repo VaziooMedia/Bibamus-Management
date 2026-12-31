@@ -5,7 +5,7 @@ const FREE = ["soft_caffeine_free", "hot_caffeine_free", "hot_decaf", "cocktail_
 const HIGH = ["soft_high_caffeine", "hot_high_caffeine", "cocktail_high_caffeine"];
 const STYLES = ["soda_cola", "soda_iced_tea", "soda_mate", "lactee_coffee", "infusion_mate", "hot_milk_coffee", "hot_mix_coffee_based", "hot_mix_tea_based", "hot_mix_coffee", "cocktail_cola", "cocktail_coffee", "cocktail_tea", "mocktail_cola", "mocktail_coffee", "mocktail_tea"];
 
-// Mêmes règles que `care_has_caffeine` (script bibamus-sql-bibacare-7-cafeine.sql), sans le nom.
+// La proposition. L'app, elle, ne regarde que la case enregistrée.
 export function suggestCaffeine({ type, beverageSubtype, styles = [], characteristics = [] }) {
   if (!CAFFEINE_TYPES.includes(type)) return false;
   if (characteristics.some((c) => FREE.includes(c))) return false;

@@ -187,7 +187,7 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
           : ""
         : drink?.beverageSubtype ||
           (drink?.type === "vins_bulles" ? WINE_SUBTYPES[0].code : drink?.type === "spiritueux" ? SPIRIT_SUBTYPES[0].code : BEER_CIDER_SUBTYPES[0].code),
-    // « Contient de la caféine » : null = pas encore répondu, la case suit alors la proposition (voir data/caffeine.js).
+    // « Contient de la caféine » : null = pas encore répondu (la proposition est dans data/caffeine.js).
     hasCaffeine: drink?.hasCaffeine ?? null,
     defaultVolumeCl: drink?.defaultVolumeCl ?? "",
     defaultServingMode: drink?.defaultServingMode || "",
@@ -487,14 +487,15 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
   const keepDerivatives = (codes) => (allowedDerivativesRef.current ? codes.filter((c) => allowedDerivativesRef.current.has(c)) : codes);
   // Changement de sous-catégorie d'un produit dont les dérivés sont activés : on coche d'emblée ceux de la nouvelle liste ; les anciens, et les valeurs adaptées
   // pour l'ancienne sous-catégorie, sont écartés.
-  // La caféine : la proposition change (sous-catégorie, style, « Decaf »…) → elle reprend la main sur la réponse d'avant.
+  // La caféine : proposée pour une nouvelle fiche, puis à chaque changement qui la concerne (sous-catégorie, style, « Decaf »…).
+  // Une fiche existante montre ce qui est enregistré, rien d'autre : c'est cette case seule qui compte pour la Pause caféine de l'app.
   const caffeineGuess = suggestCaffeine(form);
-  const hasCaffeine = form.hasCaffeine ?? caffeineGuess;
+  const hasCaffeine = form.hasCaffeine ?? (isNew && caffeineGuess);
   const previousGuessRef = useRef(caffeineGuess);
   useEffect(() => {
     if (previousGuessRef.current === caffeineGuess) return;
     previousGuessRef.current = caffeineGuess;
-    set("hasCaffeine", null);
+    set("hasCaffeine", caffeineGuess);
   }, [caffeineGuess]);
   const previousSubtypeRef = useRef(form.beverageSubtype);
   useEffect(() => {
@@ -1026,13 +1027,6 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
           </>
         )}
 
-        {CAFFEINE_TYPES.includes(form.type) && (
-          <label data-has-caffeine style={{ display: "flex", width: "fit-content", alignItems: "center", gap: "8px", fontSize: "13px", color: "#F2F2E8", cursor: "pointer", marginBottom: "14px" }}>
-            <input type="checkbox" checked={hasCaffeine} onChange={(e) => set("hasCaffeine", e.target.checked)} />
-            Contient de la caféine
-          </label>
-        )}
-
         <label style={labelStyle}>Nom du produit *</label>
         <input value={form.name} onChange={(e) => set("name", e.target.value)} style={{ ...fieldStyle, marginBottom: "14px" }} />
 
@@ -1258,6 +1252,12 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
                 <input type="number" value={form.kcalPer100ml} onChange={(e) => set("kcalPer100ml", e.target.value)} style={fieldStyle} />
               </div>
             </div>
+            {CAFFEINE_TYPES.includes(form.type) && (
+              <label data-has-caffeine style={{ display: "flex", width: "fit-content", alignItems: "center", gap: "8px", fontSize: "13px", color: "#F2F2E8", cursor: "pointer", marginBottom: "14px" }}>
+                <input type="checkbox" checked={hasCaffeine} onChange={(e) => set("hasCaffeine", e.target.checked)} />
+                Contient de la caféine
+              </label>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
               <div>
                 <label style={labelStyle}>Statut du produit</label>
