@@ -1252,12 +1252,6 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
                 <input type="number" value={form.kcalPer100ml} onChange={(e) => set("kcalPer100ml", e.target.value)} style={fieldStyle} />
               </div>
             </div>
-            {CAFFEINE_TYPES.includes(form.type) && (
-              <label data-has-caffeine style={{ display: "flex", width: "fit-content", alignItems: "center", gap: "8px", fontSize: "13px", color: "#F2F2E8", cursor: "pointer", marginBottom: "14px" }}>
-                <input type="checkbox" checked={hasCaffeine} onChange={(e) => set("hasCaffeine", e.target.checked)} />
-                Contient de la caféine
-              </label>
-            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
               <div>
                 <label style={labelStyle}>Statut du produit</label>
@@ -1274,6 +1268,12 @@ export function DrinkDetailPanel({ drink, onClose, onSaved, myUserId }) {
                 <input type="number" value={form.launchYear} onChange={(e) => set("launchYear", e.target.value)} placeholder="Ex. 1985" style={fieldStyle} />
               </div>
             </div>
+            {CAFFEINE_TYPES.includes(form.type) && (
+              <label data-has-caffeine style={{ display: "flex", width: "fit-content", alignItems: "center", gap: "8px", fontSize: "13px", color: "#F2F2E8", cursor: "pointer", marginBottom: "14px" }}>
+                <input type="checkbox" checked={hasCaffeine} onChange={(e) => set("hasCaffeine", e.target.checked)} />
+                Contient de la caféine
+              </label>
+            )}
 
             <div style={separatorStyle} />
             <SectionTitle>Valeurs par défaut</SectionTitle>
