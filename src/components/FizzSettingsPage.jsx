@@ -30,8 +30,9 @@ function AmountRow({ row, amount, onSaved }) {
   const dirty = draft.trim() !== String(amount);
   const save = async () => {
     if (!dirty || state === "busy") return;
-    const n = /^\d{1,4}$/.test(draft.trim()) ? Number(draft.trim()) : NaN;
-    if (!(n >= row.min && n <= FIZZ_MAX)) return setProblem(`De ${row.min} à ${FIZZ_MAX}.`);
+    const max = row.max || FIZZ_MAX;
+    const n = /^\d{1,7}$/.test(draft.trim()) ? Number(draft.trim()) : NaN;
+    if (!(n >= row.min && n <= max)) return setProblem(`De ${row.min} à ${max.toLocaleString("fr-BE")}.`);
     if (n === amount) return setDraft(String(amount));
     setState("busy");
     setProblem(null);
@@ -52,7 +53,7 @@ function AmountRow({ row, amount, onSaved }) {
           id={`fizz-${row.key}`}
           value={draft}
           inputMode="numeric"
-          maxLength={3}
+          maxLength={String(row.max || FIZZ_MAX).length}
           disabled={state === "busy"}
           onChange={(e) => {
             setDraft(e.target.value.replace(/\D/g, ""));
@@ -66,7 +67,7 @@ function AmountRow({ row, amount, onSaved }) {
               setProblem(null);
             }
           }}
-          style={{ boxSizing: "border-box", width: "54px", padding: "6px 4px", textAlign: "center", borderRadius: "8px", border: `2px solid ${problem ? RED : BORDER}`, background: BG, color: INK, fontSize: "14px", fontWeight: 700 }}
+          style={{ boxSizing: "border-box", width: row.max ? "84px" : "54px", padding: "6px 4px", textAlign: "center", borderRadius: "8px", border: `2px solid ${problem ? RED : BORDER}`, background: BG, color: INK, fontSize: "14px", fontWeight: 700 }}
         />
         {dirty ? (
           <button type="button" onClick={save} disabled={state === "busy"} aria-label={`Enregistrer : ${row.label}`} title="Enregistrer" style={{ background: GREEN, border: "none", borderRadius: "8px", padding: "7px 9px", cursor: "pointer", flexShrink: 0, display: "inline-flex" }}>
@@ -101,7 +102,7 @@ export function FizzSettingsPage({ onBack }) {
         <>
           <p style={{ color: MUTED, fontSize: "12.5px", margin: "10px 0 0" }}>Les Fizz déjà gagnés ne changent pas.</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "flex-start", marginTop: "16px", maxWidth: "710px" }}>
-            {FIZZ_GROUPS.map((g) => (
+            {FIZZ_GROUPS.filter((g) => g.rows.some((r) => r.key in amounts)).map((g) => (
               <section key={g.title} style={{ width: "342px", maxWidth: "100%", boxSizing: "border-box", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "12px 16px" }}>
                 <h2 style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "15px", margin: "0 0 6px", color: INK }}>{g.title}</h2>
                 {g.rows.filter((r) => r.key in amounts).map((r) => (
