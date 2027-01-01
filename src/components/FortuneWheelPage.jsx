@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, WHEEL_LANGUAGES, WHEEL_TRANSLATION_LANGUAGES, emptyTranslations, wheelTranslations, emptyTitleTranslations, wheelTitleTranslations, TEXT_SCALE_MIN, TEXT_SCALE_MAX, WHEEL_TEXT_SCALE_STEP, wheelTextScale, checkWheel, createPlayWheel, savePlayWheel } from "../data/playWheels.js";
+import { WHEEL_TITLE_MAX, WHEEL_SLICE_MAX, WHEEL_SLICES_MIN, WHEEL_SLICES_MAX, WHEEL_NEW_SLICES, WHEEL_LANGUAGES, WHEEL_TRANSLATION_LANGUAGES, emptyTranslations, wheelTranslations, emptyTitleTranslations, wheelTitleTranslations, TEXT_SCALE_MIN, TEXT_SCALE_MAX, WHEEL_TEXT_SCALE_STEP, wheelTextScale, checkWheel, createPlayWheel, savePlayWheel, loadPlayWheelThemes } from "../data/playWheels.js";
 import { PageTitle } from "./PageTitle.jsx";
 import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
@@ -13,7 +13,8 @@ import { WheelPreview, BORDER, INK, MUTED, GREEN, RED, BG, inputStyle, primaryBu
 // Le titre se traduit aussi : une case par langue, en liste à gauche de la roue (la roue et son curseur « Taille du texte » sont à droite) ; le français est le titre que l'app lit.
 // Coller du texte sur plusieurs lignes (une colonne copiée d'un traducteur ou d'un tableur) dans une case de tranche remplit les cases du dessous, dans la même langue.
 // Les cases du titre et des tranches en français montrent en grisé le nombre de caractères permis (le grisé s'efface à la première frappe) ; « Tranches (6) » dit le nombre de tranches, avec « Maximum 24 tranches » ;
-// les sous-titres « Titre », « Tranches » et « Taille du texte » portent un petit triangle vert fluo devant (SubTitleArrow).
+// les sous-titres « Titre », « Thème », « Tranches » et « Taille du texte » portent un petit triangle vert fluo devant (SubTitleArrow).
+// Le thème (sous le titre) range la roulette dans un onglet-pastille de l'app : un choix parmi les thèmes de la page du jeu, ou « Aucun » (la roulette va dans l'onglet « Autres »). Les thèmes se créent sur la page du jeu.
 // `wheel` vide : une roulette neuve (WHEEL_NEW_SLICES tranches vides). `wheels` : les roulettes déjà là (la neuve se range en dernière place).
 // Après « Enregistrer » ou « Créer », on RESTE sur la page (« Enregistré » s'affiche) ; une roulette qui vient d'être créée devient une roulette à modifier (titre de la page, « Enregistrer »).
 // `backLabel` : le nom du jeu (la page du jeu est la page d'avant). `onClose(id)` : retour à la page du jeu (« ← Retour à <le jeu> » ou « Annuler »), avec l'identifiant de la roulette (vide si elle n'a jamais été créée) pour la remettre à l'écran.
@@ -48,6 +49,9 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   const [titleTranslations, setTitleTranslations] = useState(initialTitleTranslations); // { code: le titre dans cette langue } pour les sept langues autres que le français
   const initialScale = wheel ? wheelTextScale(wheel) : TEXT_SCALE_MAX;
   const [scale, setScale] = useState(initialScale); // la taille du texte des tranches, en pourcentage
+  const initialThemeId = wheel && wheel.theme_id ? wheel.theme_id : "";
+  const [themeId, setThemeId] = useState(initialThemeId); // l'identifiant du thème ("" = aucun, onglet « Autres »)
+  const [themes, setThemes] = useState(null); // les thèmes à proposer : [lignes] | null tant qu'ils ne sont pas lus
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -58,7 +62,17 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   const translationsFilled = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => translations[code].some((t) => t.trim() !== ""));
   const titleTranslationsChanged = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => titleTranslations[code].trim() !== initialTitleTranslations[code]);
   const titleTranslationsFilled = WHEEL_TRANSLATION_LANGUAGES.some(({ code }) => titleTranslations[code].trim() !== "");
-  const dirty = isNew || title.trim() !== initialTitle || scale !== initialScale || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]) || translationsChanged || titleTranslationsChanged;
+  const dirty = isNew || title.trim() !== initialTitle || scale !== initialScale || themeId !== initialThemeId || slices.length !== initialSlices.length || slices.some((s, i) => s.trim() !== initialSlices[i]) || translationsChanged || titleTranslationsChanged;
+
+  useEffect(() => {
+    let cancelled = false;
+    loadPlayWheelThemes().then((r) => {
+      if (!cancelled) setThemes(r.themes || []); // thèmes illisibles (table absente) : le choix ne propose que « Aucun »
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (focusIndex.current !== null && inputRefs.current[focusIndex.current]) {
@@ -68,7 +82,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   }, [slices.length]);
 
   // Quelque chose à perdre en quittant : une modification pas enregistrée, ou, pour une roulette neuve, du texte déjà tapé.
-  const hasChanges = isNew ? title.trim() !== "" || scale !== TEXT_SCALE_MAX || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") || translationsFilled || titleTranslationsFilled : dirty;
+  const hasChanges = isNew ? title.trim() !== "" || scale !== TEXT_SCALE_MAX || themeId !== "" || slices.length !== WHEEL_NEW_SLICES || slices.some((s) => s.trim() !== "") || translationsFilled || titleTranslationsFilled : dirty;
   const close = () => {
     if (saving) return;
     if (hasChanges && !confirm("Des modifications n'ont pas été enregistrées. Fermer quand même ?")) return;
@@ -76,7 +90,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
   };
   const save = async () => {
     if (saving || !dirty) return;
-    const checked = checkWheel({ title, slices, textScale: scale, translations, titleTranslations });
+    const checked = checkWheel({ title, slices, textScale: scale, translations, titleTranslations, themeId: themeId || null });
     if (checked.error) {
       setProblem(checked.error);
       return;
@@ -84,7 +98,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setProblem(null);
     setJustSaved(false);
     setSaving(true);
-    const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, { ...checked, i18nColumn: "slices_i18n" in wheel, titleI18nColumn: "title_i18n" in wheel });
+    const result = isNew ? await createPlayWheel(wheels, checked) : await savePlayWheel(wheel.id, { ...checked, i18nColumn: "slices_i18n" in wheel, titleI18nColumn: "title_i18n" in wheel, themeColumn: "theme_id" in wheel });
     setSaving(false);
     if (result.error) {
       setProblem(isNew ? `Impossible de créer la roulette : ${result.error}` : `Impossible d'enregistrer la roulette : ${result.error}`);
@@ -97,6 +111,7 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
     setTranslations(wheelTranslations(result.wheel));
     setTitleTranslations(wheelTitleTranslations(result.wheel));
     setScale(wheelTextScale(result.wheel));
+    setThemeId(result.wheel.theme_id || "");
     setJustSaved(true);
   };
   const keys = (e) => {
@@ -216,6 +231,31 @@ export function FortuneWheelPage({ wheel: openedWheel, wheels, onClose, backLabe
               );
             })}
           </div>
+          <label style={{ ...subTitleStyle, margin: "22px 0 8px" }} htmlFor="fortune-wheel-theme">
+            <SubTitleArrow />
+            Thème
+          </label>
+          <select
+            id="fortune-wheel-theme"
+            data-theme-select
+            value={themeId}
+            disabled={themes === null}
+            onChange={(e) => {
+              setThemeId(e.target.value);
+              setProblem(null);
+              setJustSaved(false);
+            }}
+            onKeyDown={(e) => e.key === "Escape" && close()}
+            style={{ ...inputStyle, fontSize: "13px", padding: "6px 9px", maxWidth: "100%", cursor: "pointer" }}
+          >
+            <option value="">Aucun (onglet « Autres »)</option>
+            {(themes || []).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+            {themeId && themes && !themes.some((t) => t.id === themeId) && <option value={themeId}>Thème introuvable</option>}
+          </select>
         </div>
         <div style={{ paddingTop: "12px", width: "260px", flexShrink: 0 }}>
           <WheelPreview slices={slices} size={260} textScale={scale} />
