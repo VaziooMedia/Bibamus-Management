@@ -26,6 +26,11 @@ export const FIZZ_GROUPS = [
     { key: "price_kitchen", label: "Ouvrir la Cuisine", min: 1 },
     { key: "price_rush", label: "Lancer un coup de feu", min: 1 },
   ] },
+  // Le bar commun du Lac (script bibamus-sql-barlife-5-associes.sql) : ce que met chacun des trois associés. Les Caps sont l'argent du jeu BarLife.
+  { title: "BarLife, bar à trois", rows: [
+    { key: "lake_fizz", label: "Apport en Fizz", min: 0 },
+    { key: "lake_caps", label: "Apport en Caps", min: 0, max: 5000000 },
+  ] },
 ];
 
 // Les montants : { amounts: { [key]: nombre } } ou { error }.
