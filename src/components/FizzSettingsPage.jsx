@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { PageTitle } from "./PageTitle.jsx";
 import { FIZZ_GROUPS, FIZZ_MAX, loadFizzSettings, saveFizzAmount } from "../data/fizzSettings.js";
 
-// Fonctionnalités → BibaPlay → Portefeuille : les montants des Fizz (gains, maximum par jour, prix dans BarLife). Table `fizz_settings` (src/data/fizzSettings.js).
+// Fonctionnalités → BibaPlay → FizzWallet : les montants des Fizz (gains, maximum par jour, prix dans BarLife). Table `fizz_settings` (src/data/fizzSettings.js).
 // Un champ par montant ; Le ✓ (enregistrer) n'apparaît que si le nombre a changé ; Entrée enregistre, Échap annule.
 
 const CARD = "#16273D";
@@ -22,6 +22,8 @@ export function FizzToken({ size = 24 }) {
     </svg>
   );
 }
+
+export const WalletName = () => <span>Fizz<span style={{ color: GREEN }}>Wallet</span></span>;
 
 function AmountRow({ row, amount, onSaved }) {
   const [draft, setDraft] = useState(String(amount));
@@ -93,7 +95,7 @@ export function FizzSettingsPage({ onBack }) {
       <button type="button" data-back-to-play onClick={onBack} style={{ background: "none", border: "none", color: "#00C8FF", fontWeight: 700, fontSize: "12.5px", cursor: "pointer", padding: 0, marginBottom: "14px" }}>
         ← Retour à BibaPlay
       </button>
-      <PageTitle>Portefeuille <FizzToken size={22} /></PageTitle>
+      <PageTitle><WalletName /> <FizzToken size={22} /></PageTitle>
       {loadError ? (
         <p role="alert" style={{ color: RED, fontSize: "13px", marginTop: "22px" }}>Impossible de charger les montants : {loadError}</p>
       ) : !amounts ? (

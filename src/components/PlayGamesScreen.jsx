@@ -3,7 +3,7 @@ import { PageTitle } from "./PageTitle.jsx";
 import { BibaName } from "./BibaName.jsx";
 import { NavIcon } from "./icons.jsx";
 import { FortuneWheelGamePage } from "./FortuneWheelGamePage.jsx";
-import { FizzSettingsPage, FizzToken } from "./FizzSettingsPage.jsx";
+import { FizzSettingsPage, FizzToken, WalletName } from "./FizzSettingsPage.jsx";
 import {
   PLAY_GAMES,
   PLAY_GAME_STATUSES,
@@ -31,7 +31,7 @@ import {
 // (voir bibamus-web/docs/DATABASE.md, « Liste des jeux de BibaPlay »). Les états et les places s'enregistrent tout de suite (au clic, ou au lâcher du bloc glissé) ;
 // le nom, le texte et le nombre de joueurs avec « Enregistrer » (ou Entrée). L'app voit les changements à sa prochaine ouverture de la liste. Le nombre de joueurs n'est pas
 // encore utilisé par l'app (il sera construit après).
-// En haut, comme dans l'app, la ligne « Portefeuille » (elle ne se déplace pas) : son crayon ouvre les montants des Fizz (FizzSettingsPage).
+// En haut, comme dans l'app, la ligne « FizzWallet » (elle ne se déplace pas) : son crayon ouvre les montants des Fizz (FizzSettingsPage).
 
 // Les pages des jeux qui ont des réglages à eux : clé du jeu → son écran (reçoit `title`, le nom du jeu, et `onBack`). Un nouveau jeu avec sa page : son écran ici et `page: true` dans PLAY_GAMES.
 const PLAY_GAME_PAGES = { fortune: FortuneWheelGamePage };
@@ -427,7 +427,7 @@ export function PlayGamesScreen() {
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "12px", background: CARD, border: `2px solid ${GREEN}`, borderRadius: "12px", padding: "12px 16px" }}>
                   <FizzToken size={24} />
-                  <span style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", color: INK }}>Portefeuille</span>
+                  <span style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", color: INK }}><WalletName /></span>
                   <button type="button" data-open-wallet onClick={() => setWalletPage(true)} disabled={moving || busyKey !== null} aria-label="Régler les montants des Fizz" title="Régler les montants" style={{ position: "absolute", top: "8px", right: "10px", background: "none", border: "none", cursor: "pointer", padding: "4px 6px", display: "inline-flex" }}>
                     <NavIcon name="pencil" size={17} color={MUTED} />
                   </button>
