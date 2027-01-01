@@ -1,17 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
-import { loadPlayWheels, savePlayWheelStatus, deletePlayWheel, reorderPlayWheels } from "../data/playWheels.js";
+import { loadPlayWheels, loadPlayWheelThemes, savePlayWheelStatus, deletePlayWheel, reorderPlayWheels } from "../data/playWheels.js";
 import { NavIcon } from "./icons.jsx";
 import { WheelStatusChoice, DragHandle, CARD, BORDER, INK, MUTED, GREEN, RED, primaryButton, quietButton, iconButton } from "./fortuneWheelUi.jsx";
 
 // La page du jeu The Fortune Wheel (FortuneWheelGamePage) : les roulettes du jeu de l'app. Une roulette = un titre (son thème) et de 2 à 24 tranches, chacune avec son texte.
 // Ici, la liste : un bloc par roulette (titre, nombre de tranches, Actif / Masqué, un crayon, une croix), rangée par glisser-déposer. Le titre et les tranches se créent et se modifient
-// sur une page à part (FortuneWheelPage.jsx), ouverte par le crayon du bloc ou par « + Nouvelle roulette » (`onOpenPage(roulette ou null, roulettes)`).
+// sur une page à part (FortuneWheelPage.jsx), ouverte par le crayon du bloc ou par « + Nouvelle roulette » (`onOpenPage(roulette ou null, roulettes)`), où se choisit aussi son thème ; le bloc dit son thème
+// (« Autres » quand elle n'en a pas : c'est l'onglet de l'app qui range les roulettes sans thème).
 // Tout est dans la table `play_wheels` (voir bibamus-web/docs/DATABASE.md, « Les roulettes de The Fortune Wheel »). L'état et la place s'enregistrent tout de suite. L'app voit les
 // changements à sa prochaine ouverture du jeu.
 // `scrollTo` : au retour de la page d'une roulette, le bloc (identifiant) ou la section (« section ») à remettre à l'écran.
 
 // Un bloc de roulette : poignée, titre, nombre de tranches, état, crayon (ouvre la page), croix (supprime, avec confirmation).
-function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus, onDelete, onHandleStart, onHandleEnd, onDragOver, onDrop }) {
+function WheelRow({ wheel, themeName, busy, anyBusy, dragging, lineShadow, onOpen, onStatus, onDelete, onHandleStart, onHandleEnd, onDragOver, onDrop }) {
   const [confirming, setConfirming] = useState(false);
   const count = wheel.slices.length;
   return (
@@ -28,6 +29,7 @@ function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus
         </div>
         <div style={{ fontSize: "12.5px", color: MUTED, marginTop: "2px" }}>
           <span data-slice-count>{count}</span> tranches
+          <span data-wheel-theme> · {themeName}</span>
         </div>
       </div>
       <WheelStatusChoice wheel={wheel} busy={busy} onPick={(status) => onStatus(wheel, status)} />
@@ -63,6 +65,7 @@ function WheelRow({ wheel, busy, anyBusy, dragging, lineShadow, onOpen, onStatus
 
 export function FortuneWheelsSection({ onOpenPage, scrollTo = null }) {
   const [wheels, setWheels] = useState(null); // [lignes dans l'ordre] | null
+  const [themes, setThemes] = useState([]); // les thèmes (pour dire le thème de chaque roulette) ; vide tant qu'ils ne sont pas lus ou si leur table manque
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -77,6 +80,9 @@ export function FortuneWheelsSection({ onOpenPage, scrollTo = null }) {
     loadPlayWheels().then((r) => {
       if (r.error) setLoadError(r.error);
       else setWheels(r.wheels);
+    });
+    loadPlayWheelThemes().then((r) => {
+      if (r.themes) setThemes(r.themes);
     });
   }, []);
 
@@ -191,6 +197,7 @@ export function FortuneWheelsSection({ onOpenPage, scrollTo = null }) {
                 <div key={w.id}>
                   <WheelRow
                     wheel={w}
+                    themeName={(themes.find((t) => t.id === w.theme_id) || { name: "Autres" }).name}
                     busy={busyId === w.id || moving}
                     anyBusy={anyBusy}
                     dragging={dragId === w.id}
