@@ -67,7 +67,7 @@ function AmountRow({ row, amount, onSaved }) {
               setProblem(null);
             }
           }}
-          style={{ boxSizing: "border-box", width: row.max ? "84px" : "54px", padding: "6px 4px", textAlign: "center", borderRadius: "8px", border: `2px solid ${problem ? RED : BORDER}`, background: BG, color: INK, fontSize: "14px", fontWeight: 700 }}
+          style={{ boxSizing: "border-box", width: (row.max || FIZZ_MAX) > 100000 ? "84px" : "70px", padding: "6px 4px", textAlign: "center", borderRadius: "8px", border: `2px solid ${problem ? RED : BORDER}`, background: BG, color: INK, fontSize: "14px", fontWeight: 700 }}
         />
         {dirty ? (
           <button type="button" onClick={save} disabled={state === "busy"} aria-label={`Enregistrer : ${row.label}`} title="Enregistrer" style={{ background: GREEN, border: "none", borderRadius: "8px", padding: "7px 9px", cursor: "pointer", flexShrink: 0, display: "inline-flex" }}>
