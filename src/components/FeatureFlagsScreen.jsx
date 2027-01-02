@@ -2,10 +2,12 @@ import React, { useState, useEffect } from "react";
 import { loadFeatureFlags, updateFeatureFlag, loadFeatureFlagOverrides, setFeatureFlagOverride, removeFeatureFlagOverride } from "../data/sharedDirectories.js";
 import { PageTitle } from "./PageTitle.jsx";
 import { COUNTRIES } from "../constants.js";
+import { MEET_INTENT_FLAGS } from "../data/meetSettings.js";
 
 const countryLabel = (code) => COUNTRIES.find((c) => c.code === code)?.fr || code;
 
-function CountryOverrides({ flagKey }) {
+// Exportée : la page Fonctionnalités → BibaMeet s'en sert pour les exceptions par pays de chaque intention.
+export function CountryOverrides({ flagKey }) {
   const [overrides, setOverrides] = useState(null);
   const [addingCountry, setAddingCountry] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,7 +127,8 @@ export function FeatureFlagsScreen() {
   const [busyKey, setBusyKey] = useState(null);
   const [expandedKey, setExpandedKey] = useState(null);
 
-  const refresh = () => loadFeatureFlags().then(setFlags);
+  // Les trois drapeaux des intentions de BibaMeet se règlent dans Fonctionnalités → BibaMeet (décidé par Mehdi le 2027-01-02, 18 h 04) : ils ne sont pas listés ici.
+  const refresh = () => loadFeatureFlags().then((rows) => setFlags(rows.filter((f) => !MEET_INTENT_FLAGS.some((i) => i.flag === f.flag_key))));
   useEffect(() => {
     refresh();
   }, []);
