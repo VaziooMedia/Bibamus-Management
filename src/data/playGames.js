@@ -29,6 +29,8 @@ export const PLAY_GAMES = [
   { key: "barLife", name: "BarLife", subtitle: "Fais grandir ton bar, jour après jour", fallback: "active" },
   // Le jeu de la carte : masqué tant que la table ne le dit pas actif (script bibamus-sql-jeux-16-quest.sql).
   { key: "quest", name: "GlowMap", subtitle: "Découvre des lieux, allume tes communes", fallback: "hidden" },
+  // Les fléchettes : masquées tant que la table ne les dit pas actives (script bibamus-sql-jeux-20-dart-fever.sql).
+  { key: "darts", name: "Dart Fever", subtitle: "301, 501, Cricket, Around the World", fallback: "hidden" },
 ];
 
 export const PLAY_GAME_STATUSES = [
