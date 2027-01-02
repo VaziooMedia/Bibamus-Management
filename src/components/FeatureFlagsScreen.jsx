@@ -5,7 +5,8 @@ import { COUNTRIES } from "../constants.js";
 
 const countryLabel = (code) => COUNTRIES.find((c) => c.code === code)?.fr || code;
 
-function CountryOverrides({ flagKey }) {
+// Exportée : la page Fonctionnalités → BibaMeet s'en sert pour les exceptions par pays de chaque intention.
+export function CountryOverrides({ flagKey }) {
   const [overrides, setOverrides] = useState(null);
   const [addingCountry, setAddingCountry] = useState("");
   const [busy, setBusy] = useState(false);

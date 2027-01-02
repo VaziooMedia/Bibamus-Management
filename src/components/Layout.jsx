@@ -33,7 +33,7 @@ const DATABASE_ITEMS = [
 // BibaCal : concerts, soirées DJ et autres événements festifs (bouton « Cal »), table `events_directory` ; l'écran s'appelait « Événements » dans DataBase, sa clé reste `events`.
 // BibaFlash : anecdotes sur les produits, marques et producteurs, envoyées en Push à tout le monde, table `flash_infos` ; réservé aux administrateurs.
 // BibaPlay : la liste des jeux de l'app (état, place, texte, nombre de joueurs), table `play_games`, écran PlayGamesScreen (réservé aux administrateurs comme les autres entrées de la section).
-// BibaClub, BibaMeet, BibaCare, BibaRound et BibaJob : écrans vides pour l'instant (page « pas encore construite »), prêts pour le jour où on travaillera dessus.
+// BibaClub, BibaCare, BibaRound et BibaJob : écrans vides pour l'instant (page « pas encore construite »), prêts pour le jour où on travaillera dessus. BibaMeet : ses intentions et ses seuils (MeetSettingsScreen).
 const FEATURES_ITEMS = [
   { key: "club", label: "BibaClub", twoTone: true },
   { key: "events", label: "BibaCal", twoTone: true },

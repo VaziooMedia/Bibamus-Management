@@ -30,6 +30,7 @@ import { IntegrationsScreen } from "./components/IntegrationsScreen.jsx";
 import { CountryRulesScreen } from "./components/CountryRulesScreen.jsx";
 import { OfficialStoriesScreen } from "./components/OfficialStoriesScreen.jsx";
 import { FeatureFlagsScreen } from "./components/FeatureFlagsScreen.jsx";
+import { MeetSettingsScreen } from "./components/MeetSettingsScreen.jsx";
 import { CrashReportsScreen } from "./components/CrashReportsScreen.jsx";
 import { AnalyticsScreen } from "./components/AnalyticsScreen.jsx";
 import { MyActivityScreen } from "./components/MyActivityScreen.jsx";
@@ -166,10 +167,10 @@ export default function App() {
       {screen === "shops" && <ShopsScreen myUserId={myUserId} />}
       {screen === "events" && <EventsScreen myUserId={myUserId} />}
       {screen === "flash" && <FlashScreen myUserId={myUserId} />}
-      {/* BibaClub, BibaMeet, BibaCare, BibaRound, BibaJob : pages vides, prêtes pour plus tard (BibaPlay : la liste des jeux, PlayGamesScreen). */}
+      {/* BibaClub, BibaCare, BibaRound, BibaJob : pages vides, prêtes pour plus tard (BibaPlay : la liste des jeux, PlayGamesScreen ; BibaMeet : les intentions et les seuils, MeetSettingsScreen). */}
       {screen === "club" && <ComingSoon title="BibaClub" twoTone />}
       {screen === "play" && <PlayGamesScreen />}
-      {screen === "meet" && <ComingSoon title="BibaMeet" twoTone />}
+      {screen === "meet" && <MeetSettingsScreen />}
       {screen === "care" && <ComingSoon title="BibaCare" twoTone />}
       {screen === "round" && <ComingSoon title="BibaRound" twoTone />}
       {screen === "job" && <ComingSoon title="BibaJob" twoTone />}
