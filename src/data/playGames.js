@@ -27,6 +27,8 @@ export const PLAY_GAMES = [
   { key: "checkers", name: "The Checkers Game", subtitle: "Jeu de dames, à deux ou contre BibAI", fallback: "hidden" },
   { key: "nox", name: "BibaNox", subtitle: "Tiens ton bar, soirée après soirée", fallback: "active" },
   { key: "barLife", name: "BarLife", subtitle: "Fais grandir ton bar, jour après jour", fallback: "active" },
+  // Le jeu de la carte : masqué tant que la table ne le dit pas actif (script bibamus-sql-jeux-16-quest.sql).
+  { key: "quest", name: "BibaQuest", subtitle: "Découvre des lieux, allume tes communes", fallback: "hidden" },
 ];
 
 export const PLAY_GAME_STATUSES = [

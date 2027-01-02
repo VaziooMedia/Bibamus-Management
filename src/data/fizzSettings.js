@@ -54,6 +54,13 @@ export const FIZZ_GROUPS = [
     { key: "predict_duel", label: "Défi gagné", min: 0 },
     { key: "predict_week", label: "Maximum par semaine", min: 0 },
   ] },
+  // Le jeu de la carte (script bibamus-sql-jeux-16-quest.sql). Le premier lieu d'une commune n'entre pas dans le maximum : il est validé dans la Gestion.
+  { title: "BibaQuest", rows: [
+    { key: "quest_light", label: "Allumer une commune", min: 0 },
+    { key: "quest_master", label: "Maîtriser une commune", min: 0 },
+    { key: "quest_week", label: "Maximum par semaine", min: 0 },
+    { key: "quest_first", label: "Premier lieu d'une commune", min: 0 },
+  ] },
 ];
 
 // Les montants : { amounts: { [key]: nombre } } ou { error }.
