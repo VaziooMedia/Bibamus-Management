@@ -31,6 +31,8 @@ export const PLAY_GAMES = [
   { key: "quest", name: "GlowMap", subtitle: "Découvre des lieux, allume tes communes", fallback: "hidden" },
   // Les fléchettes : masquées tant que la table ne les dit pas actives (script bibamus-sql-jeux-20-dart-fever.sql).
   { key: "darts", name: "Dart Fever", subtitle: "301, 501, Cricket, Around the World", fallback: "hidden" },
+  // Le billard : masqué tant que la table ne le dit pas actif (script bibamus-sql-jeux-23-the-pool-game.sql).
+  { key: "pool", name: "The Pool Game", subtitle: "Billard, à deux ou contre BibAI", fallback: "hidden" },
 ];
 
 export const PLAY_GAME_STATUSES = [
