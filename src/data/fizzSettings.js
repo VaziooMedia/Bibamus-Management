@@ -50,7 +50,7 @@ export const FIZZ_GROUPS = [
   { title: "Predict", rows: [
     { key: "predict_result", label: "Bon résultat", min: 0 },
     { key: "predict_exact", label: "Score exact, au foot", min: 0 },
-    { key: "predict_gap", label: "Bon écart, au handball", min: 0 },
+    { key: "predict_gap", label: "Bon écart ou nul, au handball", min: 0 },
     { key: "predict_duel", label: "Défi gagné", min: 0 },
     { key: "predict_week", label: "Maximum par semaine", min: 0 },
   ] },
