@@ -46,6 +46,13 @@ export const FIZZ_GROUPS = [
     { key: "lake_fizz", label: "Apport privé", min: 0 },
     { key: "lake_caps", label: "Apport de la société", min: 0, max: 5000000 },
   ] },
+  // Predict : des Fizz offerts, personne ne mise (script bibamus-sql-jeux-12-predict.sql). La semaine va du lundi 6 h au lundi 6 h.
+  { title: "Predict", rows: [
+    { key: "predict_result", label: "Bon résultat", min: 0 },
+    { key: "predict_exact", label: "Score exact", min: 0 },
+    { key: "predict_duel", label: "Défi gagné", min: 0 },
+    { key: "predict_week", label: "Maximum par semaine", min: 0 },
+  ] },
 ];
 
 // Les montants : { amounts: { [key]: nombre } } ou { error }.
