@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { loadReports, resolveReport, dismissReport, archiveReportedEntity, confirmDuplicate, loadEntityDetail, hidePulseContent, keepPulseContent, hideReportedEvent, hideReportedPrivateEvent, restoreReportedPrivateEvent } from "../data/sharedDirectories.js";
+import { loadReports, resolveReport, dismissReport, archiveReportedEntity, confirmDuplicate, loadEntityDetail, hidePulseContent, keepPulseContent, hideReportedEvent, hideReportedPrivateEvent, restoreReportedPrivateEvent, hideReportedMeet, restoreReportedMeet } from "../data/sharedDirectories.js";
 import { eventPlaceLines, formatEventDateLine, formatEventTime, eventHasEndHour } from "../data/events.js";
 import { EventForm } from "./EventsScreen.jsx";
 import { PageTitle } from "./PageTitle.jsx";
@@ -24,6 +24,8 @@ const REASON_LABELS = {
   harassment: "Harcèlement ou propos blessants",
   personal_info: "Photo ou information personnelle sans accord",
   cancelled: "Événement annulé",
+  // BibaMeet (script SQL 4 de BibaMeet) : les trois raisons d'un signalement de rencontre (« Contenu inapproprié » et « Autre raison » existent déjà plus haut).
+  unsafe: "Comportement inquiétant",
   // Posé par le serveur (script 36) : l'organisateur d'un événement privé masqué l'a modifié, la modération le réexamine.
   edited_after_hide: "Modifié par l'organisateur après masquage",
   other: "Autre raison",
@@ -32,7 +34,7 @@ const REASON_LABELS = {
 // « Fermé définitivement » s'écrit selon la fiche : un établissement ou un shop.
 const reasonLabel = (r) => (r.reason === "closed_permanently" && r.entity_type === "shop" ? "Shop fermé définitivement" : REASON_LABELS[r.reason] || r.reason);
 
-const ENTITY_TYPE_LABELS = { venue: "Établissement", drink: "Produit", brand: "Marque", producer: "Producteur", shop: "Shop", pulse_event: "Publication", pulse_comment: "Commentaire", event: "Événement", private_event: "Événement privé" };
+const ENTITY_TYPE_LABELS = { venue: "Établissement", drink: "Produit", brand: "Marque", producer: "Producteur", shop: "Shop", pulse_event: "Publication", pulse_comment: "Commentaire", event: "Événement", private_event: "Événement privé", meet_proposal: "Rencontre" };
 
 // Aperçu compact d'une fiche (photo + nom + détails spécifiques au type) — juste pour situer le
 // signalement d'un coup d'œil. L'action se fait via "Ouvrir la fiche complète" (le vrai
@@ -219,6 +221,50 @@ function PrivateEventPreview({ report }) {
   );
 }
 
+// Aperçu d'une rencontre BibaMeet signalée (script SQL 4 de BibaMeet) : la copie faite par le serveur à l'instant du signalement (lieu, moment, intention, mot, places), qui signale qui, le nombre de personnes qui
+// l'ont signalée, et l'état actuel de la rencontre (c'est lui qui décide des boutons proposés). La modération ne voit aucune autre rencontre.
+const MEET_INTENT_LABELS = { amical: "Amical", pro: "Pro", rencard: "Rencard" };
+const MEET_ROLE_LABELS = { viewer: "la voyait dans sa liste", requester: "avait demandé à venir", partant: "partant accepté", author: "auteur de la proposition" };
+function meetPerson(p) {
+  if (!p) return "";
+  const name = [p.name, p.last_name].filter(Boolean).join(" ") || "(compte supprimé)";
+  return p.code ? `${name} (${p.code})` : name;
+}
+function MeetPreview({ report }) {
+  const d = report.meetPreview;
+  if (!d) {
+    return <p style={{ fontSize: "12.5px", color: "#8792A6", fontStyle: "italic", marginBottom: "12px" }}>Copie introuvable (la rencontre a été supprimée depuis, ou lecture impossible).</p>;
+  }
+  const state = d.hidden ? (d.status === "cancelled" ? "Masquée (et annulée par son auteur)" : "Masquée") : d.status === "cancelled" ? "Annulée par son auteur" : d.status === "full" ? "Visible (complète)" : "Visible (ouverte)";
+  const lines = [
+    ["Quand", d.starts_at ? `${formatEventDateLine(d.starts_at)} · ${formatEventTime(d.starts_at)}` : ""],
+    ["Intention", [MEET_INTENT_LABELS[d.intent] || d.intent, d.no_alcohol ? "sans alcool" : ""].filter(Boolean).join(", ")],
+    ["Places", d.seats != null ? String(d.seats) : ""],
+    ["Signalant", d.reporter ? `${meetPerson(d.reporter)}${MEET_ROLE_LABELS[d.reporter_role] ? ", " + MEET_ROLE_LABELS[d.reporter_role] : ""}` : ""],
+    ["Personne signalée", meetPerson(d.reported)],
+  ].filter(([, value]) => value);
+  return (
+    <div data-meet-preview style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "10px", background: "#0D1B2A", borderRadius: "8px", marginBottom: "12px" }}>
+      <p style={{ fontWeight: 700, color: "#F2F2E8", margin: 0, fontSize: "13.5px", overflowWrap: "anywhere" }}>{d.venue_name ? `Verre à ${d.venue_name}` : "Verre"}</p>
+      {lines.map(([label, value]) => (
+        <p key={label} style={{ fontSize: "11.5px", color: "#8792A6", margin: 0, overflowWrap: "anywhere" }}>
+          {label} : <span style={{ color: "#F2F2E8" }}>{value}</span>
+        </p>
+      ))}
+      {d.note && <p style={{ fontSize: "12px", color: "#F2F2E8", margin: 0, whiteSpace: "pre-line", overflowWrap: "anywhere", fontStyle: "italic" }}>"{d.note}"</p>}
+      <p style={{ fontSize: "10.5px", color: "#8792A6", margin: 0, fontStyle: "italic" }}>Contenu tel qu'il était au moment du signalement.</p>
+      {d.reporters_count > 0 && (
+        <p style={{ fontSize: "11px", color: "#8792A6", margin: 0 }}>
+          Signalée par {d.reporters_count} {d.reporters_count > 1 ? "personnes" : "personne"}
+        </p>
+      )}
+      <p data-meet-state style={{ fontSize: "11px", color: d.hidden ? "#FF3B4E" : "#8792A6", margin: 0, fontWeight: 700 }}>
+        {state}
+      </p>
+    </div>
+  );
+}
+
 const TABS = [
   { key: "pending", label: "À traiter" },
   { key: "archived", label: "Archivés" },
@@ -351,6 +397,31 @@ export function ReportsScreen({ myUserId }) {
     refresh();
   };
 
+  // Rencontre BibaMeet. Une confirmation avant chaque action : masquer ferme la conversation et retire le jour J ; l'auteur est prévenu quand la proposition est ouverte ou complète.
+  const handleHideMeet = async (report) => {
+    if (!window.confirm("Masquer cette rencontre ?\nElle disparaît des listes, sa conversation se ferme et le jour J n'est plus proposé. L'auteur est prévenu si sa proposition est ouverte ou complète. Les partants ne reçoivent rien.")) return;
+    setBusyId(report.id);
+    const result = await hideReportedMeet(report.entity_id);
+    setBusyId(null);
+    if (result.error) {
+      alert("Erreur : " + result.error);
+      return;
+    }
+    refresh();
+  };
+
+  const handleRestoreMeet = async (report) => {
+    if (!window.confirm("Rétablir cette rencontre ?\nElle revient dans les listes, sa conversation se rouvre et le jour J est de nouveau proposé. L'auteur en est prévenu si sa proposition est ouverte ou complète.")) return;
+    setBusyId(report.id);
+    const result = await restoreReportedMeet(report.entity_id, { dismissPending: tab === "pending" });
+    setBusyId(null);
+    if (result.error) {
+      alert("Erreur : " + result.error);
+      return;
+    }
+    refresh();
+  };
+
   const handlePulseHide = async (report) => {
     setBusyId(report.id);
     const result = await hidePulseContent(report.entity_type, report.entity_id);
@@ -433,7 +504,12 @@ export function ReportsScreen({ myUserId }) {
             const isPulse = r.entity_type === "pulse_event" || r.entity_type === "pulse_comment";
             const isPrivateEvent = r.entity_type === "private_event";
             // Un événement privé se juge sur sa copie (pas sur une fiche) : même dépliant que le Pulse, « Voir le contenu ».
-            const showsContent = isPulse || isPrivateEvent;
+            // Une rencontre BibaMeet se juge aussi sur sa copie : même dépliant, « Voir le contenu ».
+            const isMeet = r.entity_type === "meet_proposal";
+            const showsContent = isPulse || isPrivateEvent || isMeet;
+            const mp = r.meetPreview;
+            const meetHidden = isMeet && mp && mp.hidden;
+            const meetHideable = isMeet && mp && !mp.hidden;
             const pe = r.privateEventPreview;
             const privateHidden = isPrivateEvent && pe && pe.event_exists && pe.event_status === "hidden";
             const privateHideable = isPrivateEvent && pe && pe.event_exists && pe.event_status !== "hidden";
@@ -441,7 +517,7 @@ export function ReportsScreen({ myUserId }) {
             const isReview = isPrivateEvent && r.reason === "edited_after_hide";
             const privateKeepable = isReview && privateHidden && tab === "pending";
             return (
-              <div key={r.id} style={{ background: "#16273D", borderRadius: "8px", padding: "10px 12px", width: "320px" }}>
+              <div key={r.id} data-report={r.id} style={{ background: "#16273D", borderRadius: "8px", padding: "10px 12px", width: "320px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: "#F2F2E8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.entityName}</span>
                   <span style={{ fontSize: "10px", color: "#8792A6", flexShrink: 0 }}>{r.created_at ? r.created_at.slice(0, 10) : ""}</span>
@@ -454,7 +530,7 @@ export function ReportsScreen({ myUserId }) {
                 <div style={{ borderTop: "1px solid #28405C", margin: "10px 0" }} />
 
                 {r.comment && <p style={{ fontSize: "11.5px", color: "#F2F2E8", margin: "4px 0 0", fontStyle: "italic" }}>"{r.comment}"</p>}
-                {!isReview && <p style={{ fontSize: "10px", color: "#8792A6", margin: "10px 0 0" }}>Signalé par : {r.reported_by || "(anonymisé)"}</p>}
+                {!isReview && !(isMeet && mp) && <p style={{ fontSize: "10px", color: "#8792A6", margin: "10px 0 0" }}>Signalé par : {r.reported_by || "(anonymisé)"}</p>}
 
                 <button
                   onClick={() => setExpandedId(expanded ? null : r.id)}
@@ -465,6 +541,7 @@ export function ReportsScreen({ myUserId }) {
 
                 {expanded && isPulse && <PulsePreview report={r} />}
                 {expanded && isPrivateEvent && <PrivateEventPreview report={r} />}
+                {expanded && isMeet && <MeetPreview report={r} />}
 
                 {expanded && !showsContent && (
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "12px" }}>
@@ -554,7 +631,29 @@ export function ReportsScreen({ myUserId }) {
                           Confirmer le doublon
                         </button>
                       )}
-                    {isPrivateEvent ? (
+                    {isMeet ? (
+                      // Une rencontre ne s'archive pas : on la masque (les listes ne la montrent plus, sa conversation se ferme, l'auteur est prévenu) ou, déjà masquée, on la rétablit. Rien à faire si elle a disparu ou si la copie est illisible ; « Traité » et « Ignorer » ne touchent jamais la rencontre.
+                      <>
+                        {meetHideable && (
+                          <button
+                            onClick={() => handleHideMeet(r)}
+                            disabled={busyId === r.id}
+                            style={{ flex: 1, background: "#800020", border: "none", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#fff", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                          >
+                            Masquer
+                          </button>
+                        )}
+                        {meetHidden && (
+                          <button
+                            onClick={() => handleRestoreMeet(r)}
+                            disabled={busyId === r.id}
+                            style={{ flex: 1, background: "none", border: "2px solid #28405C", borderRadius: "6px", padding: "6px", fontWeight: 700, color: "#F2F2E8", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                          >
+                            Rétablir
+                          </button>
+                        )}
+                      </>
+                    ) : isPrivateEvent ? (
                       // Un événement privé ne s'archive pas : on le masque (les invités ne le voient plus, l'organisateur est prévenu) ou, déjà masqué, on le rétablit. Rien à faire s'il a disparu ou si la copie est illisible.
                       <>
                         {privateHideable && (
@@ -637,6 +736,15 @@ export function ReportsScreen({ myUserId }) {
                         style={{ alignSelf: "flex-start", background: "none", border: "2px solid #28405C", borderRadius: "6px", padding: "6px 12px", fontWeight: 700, color: "#F2F2E8", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
                       >
                         Rétablir l'événement
+                      </button>
+                    )}
+                    {meetHidden && (
+                      <button
+                        onClick={() => handleRestoreMeet(r)}
+                        disabled={busyId === r.id}
+                        style={{ alignSelf: "flex-start", background: "none", border: "2px solid #28405C", borderRadius: "6px", padding: "6px 12px", fontWeight: 700, color: "#F2F2E8", cursor: "pointer", opacity: busyId === r.id ? 0.6 : 1, fontSize: "11px" }}
+                      >
+                        Rétablir la rencontre
                       </button>
                     )}
                   </div>
