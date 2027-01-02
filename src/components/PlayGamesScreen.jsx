@@ -4,6 +4,7 @@ import { BibaName } from "./BibaName.jsx";
 import { NavIcon } from "./icons.jsx";
 import { FortuneWheelGamePage } from "./FortuneWheelGamePage.jsx";
 import { FizzSettingsPage, FizzToken, WalletName } from "./FizzSettingsPage.jsx";
+import { PlayGameGroupsSection } from "./PlayGameGroupsSection.jsx";
 import {
   PLAY_GAMES,
   PLAY_GAME_STATUSES,
@@ -15,7 +16,12 @@ import {
   savePlayGameSubtitle,
   savePlayGamePlayers,
   reorderPlayGames,
-  orderedGameKeys,
+  loadPlayGameGroups,
+  groupedGameKeys,
+  gameGroupId,
+  hasGroupColumn,
+  keysAfterDrop,
+  keysAfterMove,
   gameName,
   gameSubtitle,
   gamePlayersText,
@@ -32,6 +38,10 @@ import {
 // le nom, le texte et le nombre de joueurs avec « Enregistrer » (ou Entrée). L'app voit les changements à sa prochaine ouverture de la liste. Le nombre de joueurs n'est pas
 // encore utilisé par l'app (il sera construit après).
 // En haut, comme dans l'app, la ligne « FizzWallet » (elle ne se déplace pas) : son crayon ouvre les montants des Fizz (FizzSettingsPage).
+// LES CATÉGORIES (script SQL 11) : en haut, la section « Catégories » (PlayGameGroupsSection : les onglets de la liste de l'app, leur ordre, leur nom) ; puis les jeux, rangés par catégorie dans l'ordre des onglets
+// (une catégorie = un titre et ses jeux ; « Autres » = les jeux sans catégorie, seulement s'il y en a). Un jeu se glisse-dépose à l'intérieur de SA catégorie (son ordre dans l'onglet de l'app) ; le choix « Catégorie »
+// de son bloc le change de catégorie (il se met en dernier dans la nouvelle). Tant que le script SQL 11 n'a pas été lancé (table ou colonne absente), la page reste la liste à plat d'avant, avec le problème écrit en rouge.
+// L'aperçu montre les onglets comme l'app (la rangée n'apparaît qu'avec deux onglets ou plus ; un onglet sans jeu visible n'existe pas).
 
 // Les pages des jeux qui ont des réglages à eux : clé du jeu → son écran (reçoit `title`, le nom du jeu, et `onBack`). Un nouveau jeu avec sa page : son écran ici et `page: true` dans PLAY_GAMES.
 const PLAY_GAME_PAGES = { fortune: FortuneWheelGamePage };
@@ -51,11 +61,16 @@ const primaryButton = { background: GREEN, border: "none", borderRadius: "8px", 
 // État d'un jeu : celui de la table, sinon celui que l'app affiche par défaut quand la ligne manque.
 const statusOf = (games, key) => (games[key] && games[key].status) || (PLAY_GAMES.find((g) => g.key === key) || {}).fallback || "active";
 
-// Aperçu en petit de la liste des jeux de l'app, dans l'état réglé : jeux masqués absents, jeux grisés assombris avec « Soon ».
-function PhonePreview({ games }) {
-  const shown = orderedGameKeys(games)
-    .map((k) => PLAY_GAMES.find((g) => g.key === k))
-    .filter((g) => statusOf(games, g.key) !== "hidden");
+// Aperçu en petit de la liste des jeux de l'app, dans l'état réglé : jeux masqués absents, jeux grisés assombris avec « Soon », et les onglets (catégories) comme dans l'app : un onglet par catégorie qui a
+// au moins un jeu visible, « Autres » pour les jeux sans catégorie, pas de rangée avec un seul onglet ; un toucher sur un onglet montre ses jeux.
+function PhonePreview({ games, groups }) {
+  const [tab, setTab] = useState(null);
+  const blocks = groupedGameKeys(games, groups)
+    .map((b) => ({ ...b, id: b.group ? b.group.id : "autres", label: b.group ? b.group.name : "Autres", keys: b.keys.filter((k) => statusOf(games, k) !== "hidden") }))
+    .filter((b) => b.keys.length > 0);
+  const tabbed = blocks.length > 1;
+  const active = blocks.find((b) => b.id === tab) || blocks[0];
+  const shown = (tabbed ? active.keys : blocks.flatMap((b) => b.keys)).map((k) => PLAY_GAMES.find((g) => g.key === k));
   const cardStyle = { background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "14px 16px", boxSizing: "border-box" };
   return (
     <div>
@@ -66,6 +81,25 @@ function PhonePreview({ games }) {
           <span style={{ color: GREEN }}>Play</span>
         </div>
         <p style={{ margin: "0 0 16px", fontSize: "12px", color: MUTED }}>Jeux et défis autour d'un verre, entre amis.</p>
+        {tabbed && (
+          <div data-preview-tabs style={{ display: "flex", gap: "6px", overflowX: "auto", margin: "0 0 16px", paddingBottom: "2px" }}>
+            {blocks.map((b) => {
+              const on = b.id === active.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  data-preview-tab={b.id}
+                  data-active={on ? "1" : "0"}
+                  onClick={() => setTab(b.id)}
+                  style={{ flexShrink: 0, cursor: "pointer", borderRadius: "999px", padding: "5px 12px", fontWeight: 700, fontSize: "11.5px", border: `2px solid ${on ? GREEN : BORDER}`, background: on ? GREEN : "transparent", color: on ? BG : INK }}
+                >
+                  {b.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           {shown.map((g) => {
             const grey = statusOf(games, g.key) !== "active";
@@ -291,6 +325,39 @@ function PlayersField({ game, games, busy, onSave }) {
   );
 }
 
+// La catégorie d'un jeu (son onglet dans l'app) : un choix parmi les catégories, ou « Autres » (pas de catégorie). Changer de catégorie met le jeu en dernier dans la nouvelle ; c'est enregistré tout de suite.
+function CategoryField({ game, groups, value, busy, onPick }) {
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px", color: MUTED, fontWeight: 600 }}>
+      Catégorie
+      <select
+        data-game-category={game.key}
+        value={value}
+        disabled={busy}
+        onChange={(e) => onPick(e.target.value)}
+        aria-label={`Catégorie de ${game.name}`}
+        style={{ ...inputStyle, padding: "5px 8px", fontSize: "13px", maxWidth: "100%", cursor: busy ? "wait" : "pointer" }}
+      >
+        {groups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+        <option value="">Autres</option>
+      </select>
+    </label>
+  );
+}
+
+// Le petit triangle vert fluo (pointe vers la droite) devant le titre d'une catégorie dans la liste des jeux.
+function GroupArrow() {
+  return (
+    <svg data-group-arrow width="8" height="10" viewBox="0 0 8 10" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M1.2 1.2 L6.8 5 L1.2 8.8 Z" fill={GREEN} stroke={GREEN} strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function PlayGamesScreen() {
   const [games, setGames] = useState(null); // { [clé]: ligne } | null
   const [loadError, setLoadError] = useState(null);
@@ -303,11 +370,19 @@ export function PlayGamesScreen() {
   const [gamePage, setGamePage] = useState(null); // la page d'un jeu ouverte (clé du jeu) | null
   const [walletPage, setWalletPage] = useState(false); // la page des montants des Fizz
   const [lastGamePage, setLastGamePage] = useState(null); // le jeu dont on revient : son bloc est remis à l'écran
+  const [groups, setGroups] = useState(null); // les catégories [lignes dans l'ordre] | null tant qu'elles ne sont pas lues (ou illisibles : voir groupsError)
+  const [groupsError, setGroupsError] = useState(null);
 
   useEffect(() => {
     loadPlayGames().then((r) => {
       if (r.error) setLoadError(r.error);
       else setGames(r.games);
+    });
+  }, []);
+  useEffect(() => {
+    loadPlayGameGroups().then((r) => {
+      if (r.error) setGroupsError(r.error);
+      else setGroups(r.groups);
     });
   }, []);
 
@@ -346,20 +421,12 @@ export function PlayGamesScreen() {
     setDragKey(null);
     setOverKey(null);
   };
-  const dropOn = async (targetKey) => {
-    const fromKey = dragKey;
-    endDrag();
-    if (!fromKey || fromKey === targetKey) return;
-    const keys = orderedGameKeys(games);
-    const from = keys.indexOf(fromKey);
-    const to = keys.indexOf(targetKey);
-    if (from < 0 || to < 0) return;
-    keys.splice(to, 0, keys.splice(from, 1)[0]);
-    const game = PLAY_GAMES.find((g) => g.key === fromKey);
+  // Écrit un nouvel ordre de tous les jeux (et, si `groupChange`, la nouvelle catégorie d'un jeu) ; met la page à jour, ou relit la table si une écriture a échoué alors que d'autres sont passées.
+  const applyOrder = async (keys, movedKey, groupChange, what) => {
     setMoving(true);
-    const result = await reorderPlayGames(games, keys);
+    const result = await reorderPlayGames(games, keys, groupChange);
     if (result.error) {
-      setActionError(`Impossible de déplacer « ${gameName(games, game.key)} » : ${result.error}`);
+      setActionError(`Impossible de ${what} « ${gameName(games, movedKey)} » : ${result.error}`);
       if (result.partial) {
         const fresh = await loadPlayGames();
         if (fresh.games) setGames(fresh.games);
@@ -374,12 +441,32 @@ export function PlayGamesScreen() {
       });
       return next;
     });
-    setSavedKey(fromKey);
+    setSavedKey(movedKey);
     setMoving(false);
+  };
+  const dropOn = async (targetKey) => {
+    const fromKey = dragKey;
+    endDrag();
+    if (!fromKey || fromKey === targetKey) return;
+    const keys = keysAfterDrop(games, categoriesOn ? groups : null, fromKey, targetKey); // null : pas la même catégorie (le lâcher n'est pas permis)
+    if (!keys) return;
+    await applyOrder(keys, fromKey, null, "déplacer");
+  };
+  // Le choix « Catégorie » d'un jeu : il passe dans la nouvelle catégorie, en dernière place.
+  const changeGroup = async (game, groupId) => {
+    if (groupId === (gameGroupId(games, game.key, groups) || "")) return;
+    setActionError(null);
+    setSavedKey(null);
+    await applyOrder(keysAfterMove(games, groups, game.key, groupId || null), game.key, { key: game.key, groupId: groupId || null }, "changer la catégorie de");
+  };
+  // Une catégorie supprimée : ses jeux n'ont plus de catégorie (la base le fait d'elle-même), la page en fait autant.
+  const groupDeleted = (id) => {
+    setGames((prev) => Object.fromEntries(Object.entries(prev).map(([k, row]) => [k, row && row.group_id === id ? { ...row, group_id: null } : row])));
   };
 
   const missing = games ? PLAY_GAMES.filter((g) => !games[g.key]) : [];
-  const orderedGames = games ? orderedGameKeys(games).map((k) => PLAY_GAMES.find((g) => g.key === k)) : [];
+  const categoriesOn = Boolean(games && groups !== null && hasGroupColumn(games)); // les catégories sont là (script SQL 11 lancé) : sinon, la liste à plat d'avant
+  const sections = games ? groupedGameKeys(games, categoriesOn ? groups : null) : [];
 
   // Au retour d'une page de jeu : le bloc du jeu est remis à l'écran.
   useEffect(() => {
@@ -404,6 +491,65 @@ export function PlayGamesScreen() {
     );
   }
 
+  // La ligne « FizzWallet » (fixe, elle ne se déplace pas) et un bloc de jeu ; `blockKeys` : les jeux de la même catégorie, dans l'ordre (pour le trait vert du glisser-déposer).
+  const walletRow = (
+      <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "12px", background: CARD, border: `2px solid ${GREEN}`, borderRadius: "12px", padding: "12px 16px" }}>
+        <FizzToken size={24} />
+        <span style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", color: INK }}><WalletName /></span>
+        <button type="button" data-open-wallet onClick={() => setWalletPage(true)} disabled={moving || busyKey !== null} aria-label="Régler les montants des Fizz" title="Régler les montants" style={{ position: "absolute", top: "8px", right: "10px", background: "none", border: "none", cursor: "pointer", padding: "4px 6px", display: "inline-flex" }}>
+          <NavIcon name="pencil" size={17} color={MUTED} />
+        </button>
+      </div>
+  );
+  const renderRow = (g, index, blockKeys) => {
+    // Le trait vert (hors du bloc, sans décaler la liste) : au-dessus si le bloc glissé vient d'en dessous, en dessous s'il vient d'au-dessus.
+    const dragIndex = dragKey ? blockKeys.indexOf(dragKey) : -1;
+    const showLine = dragKey && overKey === g.key && dragKey !== g.key;
+    const line = showLine ? (index < dragIndex ? `0 -4px 0 0 ${GREEN}` : `0 4px 0 0 ${GREEN}`) : "none";
+    const busy = busyKey === g.key || moving;
+    return (
+      <div
+        key={g.key}
+        data-game-row={g.key}
+        onDragOver={(e) => {
+          if (!dragKey || dragKey === g.key || !blockKeys.includes(dragKey)) return; // un jeu ne se lâche que dans sa propre catégorie
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (overKey !== g.key) setOverKey(g.key);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          dropOn(g.key);
+        }}
+        style={{ position: "relative", display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "12px 16px 12px 10px", opacity: dragKey === g.key ? 0.45 : 1, boxShadow: line }}
+      >
+        <DragHandle game={g} disabled={moving || busyKey !== null} onStart={startDrag} onEnd={endDrag} />
+        <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: "8px" }}>
+          <NameField game={g} games={games} busy={busy} onSave={saveName} />
+          <SubtitleField game={g} games={games} busy={busy} onSave={saveSubtitle} />
+          <PlayersField game={g} games={games} busy={busy} onSave={savePlayers} />
+          {categoriesOn && <CategoryField game={g} groups={groups} value={gameGroupId(games, g.key, groups) || ""} busy={busy} onPick={(id) => changeGroup(g, id)} />}
+          {savedKey === g.key && <div role="status" style={{ fontSize: "12px", color: GREEN, fontWeight: 700 }}>Enregistré</div>}
+        </div>
+        <StatusChoice game={g} current={statusOf(games, g.key)} busy={busy} onPick={(status) => pick(g, status)} />
+        {g.page && PLAY_GAME_PAGES[g.key] && (
+          <button
+            type="button"
+            data-open-game={g.key}
+            onClick={() => setGamePage(g.key)}
+            disabled={moving || busyKey !== null}
+            aria-label={`Ouvrir la page de ${gameName(games, g.key)}`}
+            title="Ouvrir la page du jeu"
+            // dans le coin du bloc : le reste du bloc (état, champs) reste aligné sur celui des autres jeux
+            style={{ position: "absolute", top: "8px", right: "10px", background: "none", border: "none", cursor: "pointer", padding: "4px 6px", display: "inline-flex" }}
+          >
+            <NavIcon name="pencil" size={17} color={MUTED} />
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div>
       <PageTitle><BibaName name="BibaPlay" /></PageTitle>
@@ -411,7 +557,7 @@ export function PlayGamesScreen() {
       <div style={{ marginTop: "22px" }}>
         {loadError ? (
           <p role="alert" style={{ color: RED, fontSize: "13px" }}>Impossible de charger les jeux : {loadError}</p>
-        ) : !games ? (
+        ) : !games || (groups === null && !groupsError) ? (
           <p style={{ color: MUTED }}>Chargement...</p>
         ) : (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "28px", alignItems: "flex-start", maxWidth: "1100px" }}>
@@ -421,67 +567,41 @@ export function PlayGamesScreen() {
                   Jeux introuvables dans la table play_games : {missing.map((g) => g.name).join(", ")}. L'app les affiche dans leur état d'origine.
                 </p>
               )}
+              {groupsError && (
+                <p role="alert" style={{ color: RED, fontSize: "13px", margin: "0 0 12px" }}>Impossible de charger les catégories : {groupsError}</p>
+              )}
               {actionError && (
                 <p role="alert" style={{ color: RED, fontSize: "13px", margin: "0 0 12px" }}>{actionError}</p>
               )}
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "12px", background: CARD, border: `2px solid ${GREEN}`, borderRadius: "12px", padding: "12px 16px" }}>
-                  <FizzToken size={24} />
-                  <span style={{ fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "17px", color: INK }}><WalletName /></span>
-                  <button type="button" data-open-wallet onClick={() => setWalletPage(true)} disabled={moving || busyKey !== null} aria-label="Régler les montants des Fizz" title="Régler les montants" style={{ position: "absolute", top: "8px", right: "10px", background: "none", border: "none", cursor: "pointer", padding: "4px 6px", display: "inline-flex" }}>
-                    <NavIcon name="pencil" size={17} color={MUTED} />
-                  </button>
+              {!categoriesOn ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {walletRow}
+                  {sections[0].keys.map((k, index) => renderRow(PLAY_GAMES.find((g) => g.key === k), index, sections[0].keys))}
                 </div>
-                {orderedGames.map((g, index) => {
-                  // Le trait vert (hors du bloc, sans décaler la liste) : au-dessus si le bloc glissé vient d'en dessous, en dessous s'il vient d'au-dessus.
-                  const dragIndex = dragKey ? orderedGames.findIndex((x) => x.key === dragKey) : -1;
-                  const showLine = dragKey && overKey === g.key && dragKey !== g.key;
-                  const line = showLine ? (index < dragIndex ? `0 -4px 0 0 ${GREEN}` : `0 4px 0 0 ${GREEN}`) : "none";
-                  const busy = busyKey === g.key || moving;
-                  return (
-                    <div
-                      key={g.key}
-                      data-game-row={g.key}
-                      onDragOver={(e) => {
-                        if (!dragKey || dragKey === g.key) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
-                        if (overKey !== g.key) setOverKey(g.key);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        dropOn(g.key);
-                      }}
-                      style={{ position: "relative", display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", background: CARD, border: `2px solid ${BORDER}`, borderRadius: "12px", padding: "12px 16px 12px 10px", opacity: dragKey === g.key ? 0.45 : 1, boxShadow: line }}
-                    >
-                      <DragHandle game={g} disabled={moving || busyKey !== null} onStart={startDrag} onEnd={endDrag} />
-                      <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: "8px" }}>
-                        <NameField game={g} games={games} busy={busy} onSave={saveName} />
-                        <SubtitleField game={g} games={games} busy={busy} onSave={saveSubtitle} />
-                        <PlayersField game={g} games={games} busy={busy} onSave={savePlayers} />
-                        {savedKey === g.key && <div role="status" style={{ fontSize: "12px", color: GREEN, fontWeight: 700 }}>Enregistré</div>}
-                      </div>
-                      <StatusChoice game={g} current={statusOf(games, g.key)} busy={busy} onPick={(status) => pick(g, status)} />
-                      {g.page && PLAY_GAME_PAGES[g.key] && (
-                        <button
-                          type="button"
-                          data-open-game={g.key}
-                          onClick={() => setGamePage(g.key)}
-                          disabled={moving || busyKey !== null}
-                          aria-label={`Ouvrir la page de ${gameName(games, g.key)}`}
-                          title="Ouvrir la page du jeu"
-                          // dans le coin du bloc : le reste du bloc (état, champs) reste aligné sur celui des autres jeux
-                          style={{ position: "absolute", top: "8px", right: "10px", background: "none", border: "none", cursor: "pointer", padding: "4px 6px", display: "inline-flex" }}
-                        >
-                          <NavIcon name="pencil" size={17} color={MUTED} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              ) : (
+                <>
+                  <div style={{ marginBottom: "34px" }}>{walletRow}</div>
+                  <PlayGameGroupsSection groups={groups} setGroups={setGroups} onDeleted={groupDeleted} />
+                  <h2 style={{ margin: "0 0 14px", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "20px", color: INK }}>Jeux</h2>
+                  {sections.map((sec) => {
+                    const id = sec.group ? sec.group.id : "autres";
+                    return (
+                      <section key={id} data-games-group={id} style={{ marginBottom: "26px" }}>
+                        <h3 style={{ display: "flex", alignItems: "center", gap: "8px", margin: "0 0 10px", fontFamily: "'Urbanist', sans-serif", fontWeight: 800, fontSize: "16px", color: INK }}>
+                          <GroupArrow />
+                          {sec.group ? sec.group.name : "Autres"}
+                        </h3>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                          {sec.keys.length === 0 && <p style={{ color: MUTED, fontSize: "13px", margin: 0 }}>Aucun jeu.</p>}
+                          {sec.keys.map((k, index) => renderRow(PLAY_GAMES.find((g) => g.key === k), index, sec.keys))}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </>
+              )}
             </div>
-            <PhonePreview games={games} />
+            <PhonePreview games={games} groups={categoriesOn ? groups : null} />
           </div>
         )}
       </div>
