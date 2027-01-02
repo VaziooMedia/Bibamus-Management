@@ -64,6 +64,26 @@ async function loadPrivateEventReportPreviews(reports) {
   return result;
 }
 
+// Rencontres BibaMeet signalées (script SQL 4 de BibaMeet) : la modération ne lit jamais les tables des rencontres ; elle lit, par signalement, la copie de la rencontre faite par le serveur à l'instant du signalement
+// (lieu, moment, intention, mot, places), qui signale qui, le nombre de personnes qui l'ont signalée et son état actuel (`get_meet_report_preview`, réservée à la modération). Rend { [identifiant du signalement]: aperçu }.
+// Pas d'aperçu (null côté serveur) quand la rencontre a été supprimée depuis : le signalement reste, sans copie.
+async function loadMeetReportPreviews(reports) {
+  const mine = reports.filter((r) => r.entity_type === "meet_proposal");
+  const result = {};
+  await Promise.all(
+    mine.map(async (r) => {
+      const { data, error } = await supabase.rpc("get_meet_report_preview", { p_report_id: r.id });
+      if (error) {
+        console.error("loadMeetReportPreviews:", error);
+        return;
+      }
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row) result[r.id] = row;
+    })
+  );
+  return result;
+}
+
 // Détails des publications / commentaires signalés (auteur, état, objet concerné) — via une
 // fonction serveur réservée aux modérateurs : la lecture directe des tables du Pulse ne leur est
 // pas garantie, surtout pour un contenu déjà masqué.
@@ -149,8 +169,13 @@ export async function loadReports(status = "pending") {
 
   const pulseDetails = await loadPulseReportDetails(reports);
   const privateEventPreviews = await loadPrivateEventReportPreviews(reports);
+  const meetPreviews = await loadMeetReportPreviews(reports);
 
   return reports.map((r) => {
+    if (r.entity_type === "meet_proposal") {
+      const mp = meetPreviews[r.id] || null;
+      return { ...r, entityName: mp && mp.venue_name ? "Verre à " + mp.venue_name : "(rencontre introuvable)", entityDetails: null, duplicateDetails: null, meetPreview: mp };
+    }
     if (r.entity_type === "private_event") {
       const pe = privateEventPreviews[r.id] || null;
       return { ...r, entityName: pe && pe.copy && pe.copy.title ? pe.copy.title : "(événement introuvable)", entityDetails: null, duplicateDetails: null, privateEventPreview: pe };
@@ -316,6 +341,30 @@ export async function restoreReportedPrivateEvent(eventId, { dismissPending = fa
   if (result.error) return result;
   if (!dismissPending) return result;
   const dismissed = await resolvePendingReportsFor("private_event", eventId, "dismissed");
+  return dismissed.error ? dismissed : result;
+}
+
+// Masquer ou rétablir une rencontre BibaMeet (`moderate_meet_proposal`, réservée à la modération ; réversible). Masquée, elle disparaît des listes, sa conversation se ferme et le jour J n'est plus proposé.
+// L'auteur est prévenu (fil + Push « BibaMeet ») quand la proposition est ouverte ou complète ; les partants et les signalants ne reçoivent rien. Le serveur rend « hidden » ou « visible ».
+async function moderateMeetProposal(proposalId, action) {
+  const { data, error } = await supabase.rpc("moderate_meet_proposal", { p_id: proposalId, p_action: action });
+  if (error) return { error: error.message };
+  return { ok: true, state: data };
+}
+
+// Une rencontre signalée : on la masque, et tous les signalements encore en attente sur elle sont traités ensemble (comme pour un événement).
+export async function hideReportedMeet(proposalId) {
+  const result = await moderateMeetProposal(proposalId, "hide");
+  if (result.error) return result;
+  return resolvePendingReportsFor("meet_proposal", proposalId, "resolved");
+}
+
+// Rétablir une rencontre masquée. Depuis « À traiter », les signalements en attente sur elle sont ignorés (comme « Rétablir » d'un événement privé) ; depuis les autres onglets, rien d'autre ne change.
+export async function restoreReportedMeet(proposalId, { dismissPending = false } = {}) {
+  const result = await moderateMeetProposal(proposalId, "restore");
+  if (result.error) return result;
+  if (!dismissPending) return result;
+  const dismissed = await resolvePendingReportsFor("meet_proposal", proposalId, "dismissed");
   return dismissed.error ? dismissed : result;
 }
 
